@@ -2,29 +2,16 @@
 Monitor de descuentos Falabella Perú
 --------------------------------------
 Escanea un conjunto de categorías de falabella.com.pe, filtradas por
-"Vendido por Falabella" (facet f.derived.variant.sellerId=FALABELLA —
-un filtro real de backend, no cosmético), extrae los productos con
->= MIN_DISCOUNT % de descuento, y notifica por Discord (webhook) solo
-los que no se hayan notificado antes.
+"Vendido por Falabella" (facet f.derived.variant.sellerId=FALABELLA),
+extrae los productos según el porcentaje de descuento mínimo de cada categoría,
+y notifica a Discord (vía webhooks globales o por canal específico).
 
-Por qué el facet de vendedor: no existe un facet de "% descuento" real
-en Falabella Perú (a diferencia de Colombia), así que no hay forma de
-pedirle al backend "solo dame lo de 60%+". El facet de vendedor sí es
-real y reduce el volumen ~85-90% (ej. Moda Hombre pasa de 12,952 a
-1,717 productos), dejándolo manejable para escanear cada hora.
-
-Cómo funciona:
-  1. Pide el HTML de cada categoría fuente (con el facet ya aplicado
-     en la URL), sin login ni cookies de sesión — el catálogo público
-     no las requiere.
-  2. Extrae el bloque <script id="__NEXT_DATA__"> embebido en el HTML
-     (Next.js renderiza los productos server-side, así que vienen ahí
-     directo, sin necesidad de un navegador headless — confirmado en
-     pruebas reales, sin bloqueos de Cloudflare).
-  3. Filtra por discountBadge >= MIN_DISCOUNT.
-  4. Compara contra seen.json (productos ya notificados) para no
-     repetir alertas cada hora por el mismo producto.
-  5. Manda los nuevos a Discord vía webhook.
+Categorías y descuentos configurados por defecto:
+  - Moda Hombre (hasta S/250): >= 60%
+  - Zapatillas Hombre (hasta S/250): >= 60%
+  - Smartphones: >= 40%
+  - Línea Blanca: >= 40%
+  - TV / Televisores: >= 40%
 """
 
 import json
@@ -40,44 +27,48 @@ import requests
 # CONFIGURACIÓN
 # ---------------------------------------------------------------------------
 
-MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "60"))
+DEFAULT_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "60"))
+GLOBAL_DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
-DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
-
-# Categorías a escanear, SIN el facet en la URL — se agrega solo
-# (ver SELLER_FACET). Cada fuente puede traer un "extra_facet" opcional
-# para filtros adicionales específicos de esa categoría (ej. rango de
-# precio) — se combina con el facet de vendedor automáticamente.
-# Filtro de precio reusable: excluye lo más caro (solo "Hasta S/50",
-# "S/50-S/100" y "S/100-S/250"). Se usa en las categorías donde interesa
-# acotar por precio además de por vendedor.
 PRICE_UNDER_250 = "f.range.derived.price.search=HASTA+S%2F+50%3A%3AS%2F+100+-+S%2F+250%3A%3AS%2F+50+-+S%2F+100"
 
 SOURCES = [
     {
+        "name": "Moda Hombre",
         "url": "https://www.falabella.com.pe/falabella-pe/category/cat4100481/Moda-Hombre",
         "extra_facet": PRICE_UNDER_250,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_MODA", "60")),
+        "webhook_env": "DISCORD_WEBHOOK_MODA_HOMBRE",
     },
     {
+        "name": "Zapatillas Hombre",
         "url": "https://www.falabella.com.pe/falabella-pe/category/cat6630531/Zapatillas-Hombre",
         "extra_facet": PRICE_UNDER_250,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_ZAPATILLAS", "60")),
+        "webhook_env": "DISCORD_WEBHOOK_ZAPATILLAS",
     },
-    {"url": "https://www.falabella.com.pe/falabella-pe/category/CATG15605/Smartphones"},
-    {"url": "https://www.falabella.com.pe/falabella-pe/category/cat6370521/Linea-blanca"},
-    {"url": "https://www.falabella.com.pe/falabella-pe/category/cat210477/TV-Televisores"},
+    {
+        "name": "Smartphones",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/CATG15605/Smartphones",
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_SMARTPHONES", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_SMARTPHONES",
+    },
+    {
+        "name": "Línea Blanca",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat6370521/Linea-blanca",
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_LINEA_BLANCA", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_LINEA_BLANCA",
+    },
+    {
+        "name": "TV / Televisores",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat210477/TV-Televisores",
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_TV", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_TV",
+    },
 ]
 
-# Facet real de backend: solo productos vendidos directamente por
-# Falabella (no marketplace). Se agrega automáticamente a cada URL
-# de SOURCES.
 SELLER_FACET = "f.derived.variant.sellerId=FALABELLA&facetSelected=true"
-
-# Límite de páginas por fuente, por seguridad (evita que una fuente
-# gigante haga que el script tarde horas o dispare el anti-bot).
-# Las categorías actuales tienen ~36 páginas con el facet de vendedor;
-# 60 deja margen sin arriesgarse a escanear algo descontrolado.
 MAX_PAGES_PER_SOURCE = 60
-
 SEEN_FILE = Path(__file__).parent / "seen.json"
 
 HEADERS = {
@@ -97,7 +88,7 @@ HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 
-REQUEST_DELAY_SECONDS = 2  # pausa entre requests, para no parecer bot agresivo
+REQUEST_DELAY_SECONDS = 2
 
 NEXT_DATA_RE = re.compile(
     r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
@@ -105,13 +96,18 @@ NEXT_DATA_RE = re.compile(
 )
 
 
+def get_webhook_for_source(source: dict) -> str:
+    """Devuelve el webhook específico de la categoría o el webhook global como fallback."""
+    env_name = source.get("webhook_env", "")
+    specific_webhook = os.environ.get(env_name, "").strip() if env_name else ""
+    return specific_webhook if specific_webhook else GLOBAL_DISCORD_WEBHOOK_URL.strip()
+
+
 # ---------------------------------------------------------------------------
 # SCRAPING
 # ---------------------------------------------------------------------------
 
 def fetch_page(url: str, page: int, extra_facet: str | None = None) -> dict | None:
-    """Pide una página (con el facet de vendedor + extras ya aplicados) y
-    devuelve el pageProps del __NEXT_DATA__, o None si falla."""
     facets = SELLER_FACET
     if extra_facet:
         facets += f"&{extra_facet}"
@@ -149,18 +145,16 @@ def fetch_page(url: str, page: int, extra_facet: str | None = None) -> dict | No
 
 
 def parse_discount(label: str) -> int:
-    """'-37%' -> 37"""
     digits = re.sub(r"[^\d]", "", label or "")
     return int(digits) if digits else 0
 
 
-def extract_products(page_props: dict) -> list[dict]:
-    """Convierte los 'results' crudos en una lista simplificada de productos."""
+def extract_products(page_props: dict, min_discount: int, category_name: str, webhook_url: str) -> list[dict]:
     products = []
     for item in page_props.get("results", []):
         badge = item.get("discountBadge") or {}
         discount = parse_discount(badge.get("label", ""))
-        if discount < MIN_DISCOUNT:
+        if discount < min_discount:
             continue
 
         prices = item.get("prices", [])
@@ -176,12 +170,20 @@ def extract_products(page_props: dict) -> list[dict]:
             "original_price": original_price,
             "url": item.get("url", ""),
             "image": (item.get("mediaUrls") or [None])[0],
+            "category": category_name,
+            "webhook_url": webhook_url,
         })
     return products
 
 
-def scan_source(base_url: str, extra_facet: str | None = None) -> list[dict]:
-    print(f"[*] Escaneando: {base_url}")
+def scan_source(source: dict) -> list[dict]:
+    base_url = source["url"]
+    extra_facet = source.get("extra_facet")
+    category_name = source["name"]
+    min_discount = source["min_discount"]
+    webhook_url = get_webhook_for_source(source)
+
+    print(f"[*] Escaneando: {category_name} (mínimo {min_discount}% desc.)")
     all_products = []
     page = 1
     total_pages = None
@@ -195,12 +197,12 @@ def scan_source(base_url: str, extra_facet: str | None = None) -> list[dict]:
             pagination = page_props.get("pagination", {})
             count = pagination.get("count", 0)
             per_page = pagination.get("perPage", 48) or 48
-            total_pages = max(1, -(-count // per_page))  # ceil division
+            total_pages = max(1, -(-count // per_page))
             print(f"    -> {count} productos totales, {total_pages} páginas")
 
-        found = extract_products(page_props)
+        found = extract_products(page_props, min_discount, category_name, webhook_url)
         all_products.extend(found)
-        print(f"    página {page}/{total_pages}: {len(found)} con >= {MIN_DISCOUNT}% descuento")
+        print(f"    página {page}/{total_pages}: {len(found)} con >= {min_discount}% descuento")
 
         if page >= total_pages:
             break
@@ -211,7 +213,7 @@ def scan_source(base_url: str, extra_facet: str | None = None) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# ESTADO (para no repetir notificaciones)
+# ESTADO
 # ---------------------------------------------------------------------------
 
 def load_seen() -> set:
@@ -228,14 +230,13 @@ def save_seen(seen: set) -> None:
 # DISCORD
 # ---------------------------------------------------------------------------
 
-def send_to_discord(products: list[dict]) -> None:
-    if not DISCORD_WEBHOOK_URL:
-        print("[!] DISCORD_WEBHOOK_URL no configurado — no se envía nada, solo se imprime.")
+def send_to_discord(products: list[dict], webhook_url: str) -> None:
+    if not webhook_url:
+        print(f"[!] Webhook no configurado para {products[0]['category'] if products else 'categoría'} — mostrando en consola:")
         for p in products:
-            print(f"    - {p['name']} (-{p['discount']}%) {p['url']}")
+            print(f"    - [{p['category']}] {p['name']} (-{p['discount']}%) {p['url']}")
         return
 
-    # Discord permite hasta 10 embeds por mensaje.
     for i in range(0, len(products), 10):
         batch = products[i:i + 10]
         embeds = []
@@ -246,17 +247,17 @@ def send_to_discord(products: list[dict]) -> None:
             embed = {
                 "title": p["name"][:250],
                 "url": p["url"],
-                "description": f"**-{p['discount']}%**  ·  {price_line}\n{p['brand']}",
+                "description": f"**-{p['discount']}%**  ·  {price_line}\n{p['brand']}  ·  *{p['category']}*",
                 "color": 0xEB0029,
             }
             if p["image"]:
                 embed["thumbnail"] = {"url": p["image"]}
             embeds.append(embed)
 
-        resp = requests.post(DISCORD_WEBHOOK_URL, json={"embeds": embeds}, timeout=15)
+        resp = requests.post(webhook_url, json={"embeds": embeds}, timeout=15)
         if resp.status_code >= 300:
-            print(f"[!] Error mandando a Discord: {resp.status_code} {resp.text}")
-        time.sleep(1)  # rate limit de Discord
+            print(f"[!] Error enviando a Discord ({webhook_url[:35]}...): {resp.status_code} {resp.text}")
+        time.sleep(1)
 
 
 # ---------------------------------------------------------------------------
@@ -268,18 +269,27 @@ def main():
     all_found = []
 
     for source in SOURCES:
-        all_found.extend(scan_source(source["url"], source.get("extra_facet")))
+        all_found.extend(scan_source(source))
         time.sleep(REQUEST_DELAY_SECONDS)
 
-    # dedupe dentro de esta misma corrida (un producto puede aparecer en 2 fuentes)
-    unique = {p["id"]: p for p in all_found if p["id"]}.values()
+    # dedupe por ID de producto dentro de esta misma corrida
+    unique_products = list({p["id"]: p for p in all_found if p["id"]}.values())
+    new_products = [p for p in unique_products if p["id"] not in seen]
 
-    new_products = [p for p in unique if p["id"] not in seen]
-
-    print(f"\n[*] Total con >= {MIN_DISCOUNT}%: {len(unique)} | Nuevos (no notificados antes): {len(new_products)}")
+    print(f"\n[*] Total encontrados: {len(unique_products)} | Nuevos a notificar: {len(new_products)}")
 
     if new_products:
-        send_to_discord(new_products)
+        # Agrupar por webhook de destino
+        by_webhook = {}
+        for p in new_products:
+            w_url = p.get("webhook_url", "")
+            by_webhook.setdefault(w_url, []).append(p)
+
+        for w_url, prods in by_webhook.items():
+            cat_sample = prods[0]['category'] if prods else ''
+            print(f"[*] Enviando {len(prods)} productos ({cat_sample}) a Discord...")
+            send_to_discord(prods, w_url)
+
         seen.update(p["id"] for p in new_products)
         save_seen(seen)
     else:

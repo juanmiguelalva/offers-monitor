@@ -24,7 +24,16 @@ jobs:
       - name: Correr el monitor
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          MIN_DISCOUNT: "60"
+          DISCORD_WEBHOOK_MODA_HOMBRE: ${{ secrets.DISCORD_WEBHOOK_MODA_HOMBRE }}
+          DISCORD_WEBHOOK_ZAPATILLAS: ${{ secrets.DISCORD_WEBHOOK_ZAPATILLAS }}
+          DISCORD_WEBHOOK_SMARTPHONES: ${{ secrets.DISCORD_WEBHOOK_SMARTPHONES }}
+          DISCORD_WEBHOOK_LINEA_BLANCA: ${{ secrets.DISCORD_WEBHOOK_LINEA_BLANCA }}
+          DISCORD_WEBHOOK_TV: ${{ secrets.DISCORD_WEBHOOK_TV }}
+          MIN_DISCOUNT_MODA: "60"
+          MIN_DISCOUNT_ZAPATILLAS: "60"
+          MIN_DISCOUNT_SMARTPHONES: "40"
+          MIN_DISCOUNT_LINEA_BLANCA: "40"
+          MIN_DISCOUNT_TV: "40"
         run: python monitor.py
 
       - name: Guardar seen.json actualizado
