@@ -84,8 +84,8 @@ SOURCES = [
 ]
 
 # Ubicación por UBIGEO (ej. 150801 para Huacho, 150101 para Lima)
-POLITICAL_ID = os.environ.get("POLITICAL_ID", "150801").strip()
-ONLY_AVAILABLE_LOCAL = os.environ.get("ONLY_AVAILABLE_LOCAL", "true").lower() in ("true", "1", "yes")
+POLITICAL_ID = os.environ.get("POLITICAL_ID", "").strip()
+ONLY_AVAILABLE_LOCAL = os.environ.get("ONLY_AVAILABLE_LOCAL", "false").lower() in ("true", "1", "yes")
 
 SELLER_FACET = "f.derived.variant.sellerId=FALABELLA&facetSelected=true"
 if ONLY_AVAILABLE_LOCAL:
