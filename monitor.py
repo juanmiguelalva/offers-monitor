@@ -114,9 +114,7 @@ def get_webhook_for_source(source: dict) -> str:
 def clean_price_float(val: str | float | int | None) -> float:
     if val is None:
         return 0.0
-    val_str = str(val).replace("S/", "").replace(" ", "").strip()
-    if "," in val_str:
-        val_str = val_str.replace(".", "").replace(",", ".")
+    val_str = str(val).replace("S/", "").replace(" ", "").replace(",", "").strip()
     try:
         return float(val_str)
     except ValueError:
