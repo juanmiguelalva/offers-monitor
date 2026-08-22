@@ -1,0 +1,36 @@
+name: Falabella Discount Monitor
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # cada hora, en punto (UTC)
+  workflow_dispatch: {}     # permite correrlo manualmente desde la pestaña Actions
+
+permissions:
+  contents: write   # necesario para poder commitear seen.json de vuelta al repo
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Correr el monitor
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MIN_DISCOUNT: "60"
+        run: python monitor.py
+
+      - name: Guardar seen.json actualizado
+        run: |
+          git config user.name "falabella-monitor-bot"
+          git config user.email "actions@github.com"
+          git add seen.json
+          git diff --cached --quiet || git commit -m "Actualiza productos ya notificados"
+          git push
