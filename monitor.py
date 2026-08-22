@@ -4,14 +4,11 @@ Monitor de descuentos Falabella Perú
 Escanea un conjunto de categorías de falabella.com.pe, filtradas por
 "Vendido por Falabella" (facet f.derived.variant.sellerId=FALABELLA),
 extrae los productos según el porcentaje de descuento mínimo de cada categoría,
-y notifica a Discord (vía webhooks globales o por canal específico).
+y notifica a Discord (vía webhooks globales, por canal específico o canal FLASH >= 70%).
 
-Categorías y descuentos configurados por defecto:
-  - Moda Hombre (hasta S/250): >= 60%
-  - Zapatillas Hombre (hasta S/250): >= 60%
-  - Smartphones: >= 40%
-  - Línea Blanca: >= 40%
-  - TV / Televisores: >= 40%
+Soporta:
+  1. Re-notificación si un producto ya visto BAJA aún más de precio.
+  2. Canal dedicado FLASH para súper ofertas (>= 70% descuento).
 """
 
 import json
@@ -27,7 +24,6 @@ import requests
 # CONFIGURACIÓN
 # ---------------------------------------------------------------------------
 
-# Cargar automáticamente el archivo .env local si existe
 ENV_FILE = Path(__file__).parent / ".env"
 if ENV_FILE.exists():
     for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
@@ -37,7 +33,11 @@ if ENV_FILE.exists():
             os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
 
 DEFAULT_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "60"))
-GLOBAL_DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
+GLOBAL_DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+
+# Webhook y porcentaje para súper ofertas flash
+FLASH_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT_FLASH", "70"))
+GLOBAL_DISCORD_WEBHOOK_FLASH = os.environ.get("DISCORD_WEBHOOK_FLASH", "").strip()
 
 PRICE_UNDER_250 = "f.range.derived.price.search=HASTA+S%2F+50%3A%3AS%2F+100+-+S%2F+250%3A%3AS%2F+50+-+S%2F+100"
 
@@ -106,10 +106,21 @@ NEXT_DATA_RE = re.compile(
 
 
 def get_webhook_for_source(source: dict) -> str:
-    """Devuelve el webhook específico de la categoría o el webhook global como fallback."""
     env_name = source.get("webhook_env", "")
     specific_webhook = os.environ.get(env_name, "").strip() if env_name else ""
     return specific_webhook if specific_webhook else GLOBAL_DISCORD_WEBHOOK_URL.strip()
+
+
+def clean_price_float(val: str | float | int | None) -> float:
+    if val is None:
+        return 0.0
+    val_str = str(val).replace("S/", "").replace(" ", "").strip()
+    if "," in val_str:
+        val_str = val_str.replace(".", "").replace(",", ".")
+    try:
+        return float(val_str)
+    except ValueError:
+        return 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -171,7 +182,7 @@ def extract_products(page_props: dict, min_discount: int, category_name: str, we
         original_price = next((p["price"][0] for p in prices if p.get("crossed")), None)
 
         products.append({
-            "id": item.get("productId") or item.get("skuId"),
+            "id": str(item.get("productId") or item.get("skuId")),
             "name": item.get("displayName", "(sin nombre)"),
             "brand": item.get("brand", ""),
             "discount": discount,
@@ -225,21 +236,51 @@ def scan_source(source: dict) -> list[dict]:
 # ESTADO
 # ---------------------------------------------------------------------------
 
-def load_seen() -> set:
+def load_seen() -> dict[str, float]:
+    """Carga seen.json. Soporta formato antiguo (lista de IDs) y nuevo (diccionario ID -> precio anterior)."""
     if SEEN_FILE.exists():
-        return set(json.loads(SEEN_FILE.read_text(encoding="utf-8")))
-    return set()
+        try:
+            data = json.loads(SEEN_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return {str(item_id): 0.0 for item_id in data}
+            elif isinstance(data, dict):
+                return {str(k): clean_price_float(v) for k, v in data.items()}
+        except Exception as e:
+            print(f"[!] Error leyendo {SEEN_FILE}: {e}")
+    return {}
 
 
-def save_seen(seen: set) -> None:
-    SEEN_FILE.write_text(json.dumps(sorted(seen), ensure_ascii=False, indent=2), encoding="utf-8")
+def save_seen(seen: dict[str, float]) -> None:
+    ordered = dict(sorted(seen.items(), key=lambda x: str(x[0])))
+    SEEN_FILE.write_text(json.dumps(ordered, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def check_price_change_or_new(product: dict, seen: dict[str, float]) -> bool:
+    """
+    Retorna True si el producto es totalmente nuevo o si su precio bajó aún más.
+    """
+    prod_id = str(product["id"])
+    curr_price_num = clean_price_float(product.get("current_price"))
+
+    if prod_id not in seen:
+        product["is_price_drop"] = False
+        return True
+
+    old_price_num = seen[prod_id]
+    # Si ya lo teníamos registrado y su precio actual bajó más
+    if old_price_num > 0 and curr_price_num > 0 and curr_price_num < old_price_num:
+        product["is_price_drop"] = True
+        product["old_price"] = old_price_num
+        return True
+
+    return False
 
 
 # ---------------------------------------------------------------------------
 # DISCORD
 # ---------------------------------------------------------------------------
 
-def send_to_discord(products: list[dict], webhook_url: str) -> None:
+def send_to_discord(products: list[dict], webhook_url: str, is_flash: bool = False) -> None:
     if not webhook_url:
         print(f"[!] Webhook no configurado para {products[0]['category'] if products else 'categoría'} — mostrando en consola:")
         for p in products:
@@ -253,11 +294,24 @@ def send_to_discord(products: list[dict], webhook_url: str) -> None:
             price_line = f"S/ {p['current_price']}"
             if p["original_price"]:
                 price_line += f" ~~S/ {p['original_price']}~~"
+            
+            if p.get("is_price_drop"):
+                price_line += f"  *(📉 ¡Bajó de S/ {p['old_price']}!)*"
+
+            if is_flash:
+                title_prefix = "⚡ [FLASH] "
+                embed_color = 0xFFD700  # Amarillo / Dorado Flash
+                footer_text = f"{p['category']} · Oferta Flash >= {FLASH_MIN_DISCOUNT}%"
+            else:
+                title_prefix = ""
+                embed_color = 0xEB0029  # Rojo Falabella
+                footer_text = p['category']
+
             embed = {
-                "title": p["name"][:250],
+                "title": f"{title_prefix}{p['name']}"[:250],
                 "url": p["url"],
-                "description": f"**-{p['discount']}%**  ·  {price_line}\n{p['brand']}  ·  *{p['category']}*",
-                "color": 0xEB0029,
+                "description": f"**-{p['discount']}%**  ·  {price_line}\n{p['brand']}  ·  *{footer_text}*",
+                "color": embed_color,
             }
             if p["image"]:
                 embed["thumbnail"] = {"url": p["image"]}
@@ -282,15 +336,24 @@ def main():
         time.sleep(REQUEST_DELAY_SECONDS)
 
     # dedupe por ID de producto dentro de esta misma corrida
-    unique_products = list({p["id"]: p for p in all_found if p["id"]}.values())
-    new_products = [p for p in unique_products if p["id"] not in seen]
+    unique_products = list({str(p["id"]): p for p in all_found if p["id"]}.values())
+    
+    # Filtrar solo productos nuevos o que bajaron aún más de precio
+    notify_products = [p for p in unique_products if check_price_change_or_new(p, seen)]
 
-    print(f"\n[*] Total encontrados: {len(unique_products)} | Nuevos a notificar: {len(new_products)}")
+    print(f"\n[*] Total encontrados: {len(unique_products)} | A notificar (nuevos o bajó precio): {len(notify_products)}")
 
-    if new_products:
-        # Agrupar por webhook de destino
+    if notify_products:
+        # 1. Enviar al canal Flash (>= 70% desc.) si está configurado
+        if GLOBAL_DISCORD_WEBHOOK_FLASH:
+            flash_products = [p for p in notify_products if p["discount"] >= FLASH_MIN_DISCOUNT]
+            if flash_products:
+                print(f"[*] ⚡ Enviando {len(flash_products)} super ofertas (>= {FLASH_MIN_DISCOUNT}%) al canal FLASH...")
+                send_to_discord(flash_products, GLOBAL_DISCORD_WEBHOOK_FLASH, is_flash=True)
+
+        # 2. Agrupar y enviar por webhook de categoría (o global)
         by_webhook = {}
-        for p in new_products:
+        for p in notify_products:
             w_url = p.get("webhook_url", "")
             by_webhook.setdefault(w_url, []).append(p)
 
@@ -299,7 +362,11 @@ def main():
             print(f"[*] Enviando {len(prods)} productos ({cat_sample}) a Discord...")
             send_to_discord(prods, w_url)
 
-        seen.update(p["id"] for p in new_products)
+        # 3. Actualizar seen.json con los precios registrados
+        for p in notify_products:
+            prod_id = str(p["id"])
+            seen[prod_id] = clean_price_float(p.get("current_price"))
+
         save_seen(seen)
     else:
         print("[*] Nada nuevo que notificar.")
