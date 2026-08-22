@@ -36,6 +36,7 @@ jobs:
           MIN_DISCOUNT_LINEA_BLANCA: "40"
           MIN_DISCOUNT_TV: "40"
           MIN_DISCOUNT_FLASH: "70"
+          ONLY_AVAILABLE_LOCAL: "true"
         run: python monitor.py
 
       - name: Guardar seen.json actualizado

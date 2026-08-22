@@ -76,7 +76,13 @@ SOURCES = [
     },
 ]
 
+# Filtro opcional para mostrar SOLO productos con disponibilidad de despacho/retiro local
+ONLY_AVAILABLE_LOCAL = os.environ.get("ONLY_AVAILABLE_LOCAL", "true").lower() in ("true", "1", "yes")
+
 SELLER_FACET = "f.derived.variant.sellerId=FALABELLA&facetSelected=true"
+if ONLY_AVAILABLE_LOCAL:
+    SELLER_FACET += "&f.shipping.hd_next_day_politicalId=yes"
+
 MAX_PAGES_PER_SOURCE = 60
 SEEN_FILE = Path(__file__).parent / "seen.json"
 
