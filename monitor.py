@@ -299,6 +299,7 @@ def send_to_discord(products: list[dict], webhook_url: str, is_flash: bool = Fal
             if is_flash:
                 title_prefix = "⚡ [FLASH] "
                 embed_color = 0xFFD700  # Amarillo / Dorado Flash
+
                 footer_text = f"{p['category']} · Oferta Flash >= {FLASH_MIN_DISCOUNT}%"
             else:
                 title_prefix = ""
