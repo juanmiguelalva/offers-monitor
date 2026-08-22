@@ -1,69 +1,60 @@
 # Monitor de descuentos Falabella Perú
 
-Escanea colecciones de ofertas de falabella.com.pe cada hora y notifica
-por Discord los productos con descuento >= 60%.
+Escanea categorías de falabella.com.pe cada hora y notifica por Discord las mejores ofertas con descuento configurado por categoría.
 
-## 1. Probar localmente primero (importante)
+## Umbrales de Descuento por Defecto
 
-Antes de subir esto a GitHub Actions, corre el script en tu propia PC para
-confirmar que Falabella no lo bloquea (Cloudflare puede comportarse distinto
-desde una IP de datacenter que desde tu conexión residencial).
+- **Moda Hombre**: $\ge$ 60% (tope de precio S/250)
+- **Zapatillas Hombre**: $\ge$ 60% (tope de precio S/250)
+- **Smartphones**: $\ge$ 40%
+- **Línea Blanca**: $\ge$ 40%
+- **TV / Televisores**: $\ge$ 40%
+
+---
+
+## Webhooks por Canal en Discord (Opcional)
+
+Puedes enviar todas las alertas a un solo canal o separar cada categoría en su propio canal de Discord.
+
+### Opción A: Webhook Único (Canal general)
+Solo configura la variable `DISCORD_WEBHOOK_URL`. Todas las categorías enviarán sus ofertas a este webhook.
+
+### Opción B: Canales Dedicados por Categoría
+Configura las siguientes variables de entorno o Secrets en GitHub:
+- `DISCORD_WEBHOOK_MODA_HOMBRE`
+- `DISCORD_WEBHOOK_ZAPATILLAS`
+- `DISCORD_WEBHOOK_SMARTPHONES`
+- `DISCORD_WEBHOOK_LINEA_BLANCA`
+- `DISCORD_WEBHOOK_TV`
+
+*(Si alguna de estas variables no está configurada, usará automáticamente el webhook global `DISCORD_WEBHOOK_URL`).*
+
+---
+
+## 1. Probar localmente
 
 ```bash
 pip install -r requirements.txt
+
+# Ejemplo con un solo webhook global:
+$env:DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
 python monitor.py
 ```
 
-Si no configuras `DISCORD_WEBHOOK_URL`, el script solo imprime en consola lo
-que hubiera mandado — útil para probar sin spamear el canal.
+## 2. Subir a GitHub Actions
 
-Si ves errores 403 o el mensaje "no se encontró __NEXT_DATA__" en todas las
-páginas, probablemente te está bloqueando el anti-bot. Avísame y ajustamos
-la estrategia (rotar user-agent, agregar más delay, etc.).
+1. Subir el repositorio (privado) a GitHub.
+2. En GitHub: **Settings** $\rightarrow$ **Secrets and variables** $\rightarrow$ **Actions** $\rightarrow$ **New repository secret**.
+3. Crea `DISCORD_WEBHOOK_URL` (o los webhooks específicos por categoría deseados).
+4. En la pestaña **Actions**, ejecuta el workflow manualmente con **Run workflow** para verificar.
 
-## 2. Crear el webhook de Discord
+---
 
-1. En tu servidor de Discord, ve al canal donde quieres las alertas.
-2. Configuración del canal → Integraciones → Webhooks → Nuevo webhook.
-3. Copia la URL del webhook.
+## Personalización de Umbrales de Descuento
 
-## 3. Probar con Discord real
-
-```bash
-export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
-python monitor.py
-```
-
-Deberías ver las alertas llegar al canal. Corre el script una segunda vez
-seguida — no debería mandar nada nuevo (por el archivo `seen.json` que
-guarda lo ya notificado).
-
-## 4. Subir a GitHub Actions (para que corra solo, cada hora)
-
-1. Crea un repo nuevo (puede ser privado) y sube estos archivos.
-2. En el repo: Settings → Secrets and variables → Actions → New repository secret.
-   - Name: `DISCORD_WEBHOOK_URL`
-   - Value: la URL del webhook.
-3. Con eso el workflow en `.github/workflows/monitor.yml` ya queda activo,
-   corriendo cada hora en punto. También puedes dispararlo manualmente
-   desde la pestaña "Actions" del repo (botón "Run workflow").
-
-## Ajustar el alcance
-
-- `MIN_DISCOUNT` (por defecto 60): cambialo en `monitor.py` o en el workflow.
-- `SOURCES`: lista de URLs a escanear. Empezamos con colecciones curadas
-  de ofertas (chicas, rápidas). Para ampliar cobertura más adelante,
-  se agregan URLs de categorías completas (ej. Moda Hombre, Tecnología) —
-  ojo que esas son mucho más grandes (miles de páginas), así que conviene
-  ir de a poco y vigilar que no te bloqueen.
-- `MAX_PAGES_PER_SOURCE`: límite de seguridad para no escanear una fuente
-  gigante por accidente.
-
-## Notas
-
-- El script no usa sesión ni cookies personales — el catálogo público de
-  Falabella no las requiere para ver precios/descuentos.
-- Falabella usa Cloudflare. Si empieza a bloquear las requests (403 seguido),
-  las opciones son: bajar la frecuencia, agregar más delay entre requests,
-  o como último recurso pasar a un headless browser (Playwright) que
-  resuelve el challenge de JS — más pesado pero más resistente.
+Puedes cambiar los umbrales enviando variables de entorno en el workflow o localmente:
+- `MIN_DISCOUNT_MODA`: Por defecto `"60"`
+- `MIN_DISCOUNT_ZAPATILLAS`: Por defecto `"60"`
+- `MIN_DISCOUNT_SMARTPHONES`: Por defecto `"40"`
+- `MIN_DISCOUNT_LINEA_BLANCA`: Por defecto `"40"`
+- `MIN_DISCOUNT_TV`: Por defecto `"40"`
