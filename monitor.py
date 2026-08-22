@@ -338,6 +338,33 @@ def send_to_discord(products: list[dict], webhook_url: str, is_flash: bool = Fal
         time.sleep(1)
 
 
+def check_pdp_has_stock(url: str) -> bool:
+    if not url:
+        return True
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=10)
+        m = NEXT_DATA_RE.search(resp.text)
+        if not m:
+            return True
+        pdp_data = json.loads(m.group(1))
+        pd = pdp_data.get("props", {}).get("pageProps", {}).get("productData", {})
+
+        if pd.get("isOutOfStock") is True:
+            return False
+
+        variants = pd.get("variants", [])
+        if not variants:
+            return True
+
+        active_vars = [
+            v for v in variants
+            if v.get("isOnlineSellableVisible") or v.get("isHDVisible") or v.get("isCCVisible")
+        ]
+        return len(active_vars) > 0
+    except Exception:
+        return True
+
+
 # ---------------------------------------------------------------------------
 # MAIN
 # ---------------------------------------------------------------------------
@@ -354,9 +381,18 @@ def main():
     unique_products = list({str(p["id"]): p for p in all_found if p["id"]}.values())
     
     # Filtrar solo productos nuevos o que bajaron aún más de precio
-    notify_products = [p for p in unique_products if check_price_change_or_new(p, seen)]
+    candidate_products = [p for p in unique_products if check_price_change_or_new(p, seen)]
 
-    print(f"\n[*] Total encontrados: {len(unique_products)} | A notificar (nuevos o bajó precio): {len(notify_products)}")
+    notify_products = []
+    if candidate_products:
+        print(f"[*] Verificando disponibilidad de stock para {len(candidate_products)} productos candidatos...")
+        for p in candidate_products:
+            if check_pdp_has_stock(p["url"]):
+                notify_products.append(p)
+            else:
+                print(f"    [X] Descartado (sin stock): {p['name']} (S/{p['current_price']})")
+
+    print(f"\n[*] Total encontrados: {len(unique_products)} | A notificar (con stock confirmado): {len(notify_products)}")
 
     if notify_products:
         # 1. Enviar al canal Flash (>= 70% desc.) si está configurado
