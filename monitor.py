@@ -20,6 +20,13 @@ from pathlib import Path
 
 import requests
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 # ---------------------------------------------------------------------------
 # CONFIGURACIÓN
 # ---------------------------------------------------------------------------
@@ -356,7 +363,7 @@ def main():
         if GLOBAL_DISCORD_WEBHOOK_FLASH:
             flash_products = [p for p in notify_products if p["discount"] >= FLASH_MIN_DISCOUNT]
             if flash_products:
-                print(f"[*] ⚡ Enviando {len(flash_products)} super ofertas (>= {FLASH_MIN_DISCOUNT}%) al canal FLASH...")
+                print(f"[*] [FLASH] Enviando {len(flash_products)} super ofertas (>= {FLASH_MIN_DISCOUNT}%) al canal FLASH...")
                 send_to_discord(flash_products, GLOBAL_DISCORD_WEBHOOK_FLASH, is_flash=True)
 
         # 2. Agrupar y enviar por webhook de categoría (o global)
