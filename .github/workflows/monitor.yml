@@ -2,8 +2,6 @@ name: Falabella Discount Monitor
 
 on:
   workflow_dispatch: {}     # disparador principal (usado por cron-job.org)
-  schedule:
-    - cron: "17 5,11,17,23 * * *"   # respaldo cada 6h en minuto impar (UTC)
 
 concurrency:
   group: falabella-monitor
@@ -21,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
 
       - name: Instalar dependencias
         run: pip install -r requirements.txt

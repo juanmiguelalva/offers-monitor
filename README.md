@@ -49,7 +49,7 @@ python monitor.py --loop --interval 300
 
 ## 2. Configurar en GitHub Actions + cron-job.org (recomendado)
 
-El `schedule` nativo de GitHub Actions suele retrasarse o saltarse corridas en horas pico. Para ejecuciones puntuales (especialmente en madrugada) y cuidar el límite de 2,000 min/mes de un repo privado, el workflow usa `workflow_dispatch` como disparador principal y un `schedule` de respaldo cada 6 horas.
+El `schedule` nativo de GitHub Actions suele retrasarse o saltarse corridas en horas pico. Para ejecuciones puntuales (especialmente en madrugada) y cuidar el límite de 2,000 min/mes de un repo privado, el workflow usa únicamente `workflow_dispatch`, disparado por `cron-job.org`.
 
 ### Paso A: Crear un Fine-Grained PAT en GitHub
 
@@ -57,6 +57,8 @@ El `schedule` nativo de GitHub Actions suele retrasarse o saltarse corridas en h
 2. **Repository access:** elige **Only select repositories** → `offers-monitor`.
 3. **Permissions → Repository permissions → Actions:** `Read and write`.
 4. Genera el token y cópialo.
+
+> **¿No quieres renovarlo manualmente?** Los tokens *fine-grained* expiran como máximo en 1 año. Si prefieres no renovarlo nunca, puedes usar un **Personal access token (classic)** con **Expiration: No expiration** y los scopes `repo` y `workflow` (es más amplio en permisos, así que úsalo solo si aceptas ese compromiso).
 
 ### Paso B: Crear 2 jobs en [cron-job.org](https://cron-job.org) (gratis)
 
@@ -83,7 +85,7 @@ Configura los horarios así:
    - **Minutos:** `0`
    - **Horas:** `8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22`
 
-> **Consumo estimado:** ~32 ejecuciones/día (~1 min facturado c/u en Actions) ≈ **960 min/mes**, muy por debajo del límite gratuito de 2,000 min/mes para repositorios privados.
+> **Consumo estimado:** 33 ejecuciones/día (~1 min facturado c/u en Actions) ≈ **990 min/mes**, muy por debajo del límite gratuito de 2,000 min/mes para repositorios privados.
 
 ---
 
