@@ -71,20 +71,21 @@ jobs:
           path: .cache
           key: monitor-state-${{ github.run_id }}
 
-      - name: Guardar seen.json actualizado (máx. 5 commits/día)
+      - name: Guardar seen.json actualizado (máx. 4-8 commits/día)
         run: |
           git config user.name "Miguel Alva"
           git config user.email "94233721+juanmiguelalva@users.noreply.github.com"
           git add seen.json
           if ! git diff --cached --quiet; then
             TODAY_PE=$(TZ="America/Lima" date +%Y-%m-%d)
+            DAILY_CAP=$(python -c "import hashlib; print(4 + int(hashlib.sha256('${TODAY_PE}-falabella'.encode()).hexdigest(), 16) % 5)")
             TODAY_COMMITS=$(git log --since="${TODAY_PE} 00:00:00 -0500" --grep="Actualiza productos ya notificados" --oneline | wc -l)
-            echo "Commits automáticos hoy (${TODAY_PE} PE): ${TODAY_COMMITS}/5"
-            if [ "${TODAY_COMMITS}" -lt 5 ]; then
+            echo "Commits automáticos hoy (${TODAY_PE} PE): ${TODAY_COMMITS}/${DAILY_CAP}"
+            if [ "${TODAY_COMMITS}" -lt "${DAILY_CAP}" ]; then
               git commit -m "Actualiza productos ya notificados"
               git pull --rebase -X ours origin main
               git push
             else
-              echo "Límite diario de 5 commits alcanzado; estado preservado en caché de Actions."
+              echo "Límite diario de ${DAILY_CAP} commits alcanzado; estado preservado en caché de Actions."
             fi
           fi
