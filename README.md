@@ -1,13 +1,14 @@
 # Monitor de descuentos multitienda (Perú)
 
-Escanea ofertas de tiendas oficiales del ecosistema Falabella (**Falabella, Sodimac y Tottus**), filtra por tus **tallas en stock**, y notifica en streaming a Discord apenas termina cada categoría.
+Escanea ofertas de **6 tiendas oficiales de Perú** (**Falabella, Sodimac, Tottus, Oechsle, PlazaVea y Promart**) en paralelo, filtra por tus **tallas en stock**, y notifica en streaming a Discord apenas termina cada categoría.
 
 ## Estructura modular
 
-- `config.py` — categorías, umbrales, colores por tienda y variables de entorno.
+- `config.py` — 19 fuentes (6 tiendas / 7 categorías), umbrales, colores por tienda y variables de entorno.
 - `sizes.py` — normalizador y filtro inteligente de tallas (`S/M/L`, `30–34`, `40/30/30`, `44/34/34`, zapatillas `EU 40–42.5` / `US 7.5–9`).
 - `stores/falabella.py` — motor de scraping concurrente para Falabella, Sodimac y Tottus.
-- `monitor.py` — orquestador, estado `seen.json` prefijado por tienda, caché de agotados y envío a Discord.
+- `stores/vtex.py` — motor VTEX (API JSON directa, `sellerId=1`) para Oechsle, PlazaVea y Promart.
+- `monitor.py` — orquestador paralelo por tienda, estado `seen.json` prefijado por tienda, caché de agotados y envío a Discord.
 
 ## Características
 
@@ -17,22 +18,22 @@ Escanea ofertas de tiendas oficiales del ecosistema Falabella (**Falabella, Sodi
   - **Zapatillas:** EU `40–42.5` / US `7.5–9` / `25.5–27 cm`.
   - Si un producto es `Talla Única` o no trae tallas legibles, igual se envía avisando.
   - Cada alerta de ropa o calzado muestra **`📏 Tallas en stock: ...`**.
-- **Multitienda oficial:** etiqueta cada alerta con `[Falabella]`, `[Sodimac]` o `[Tottus]` y su color propio.
+- **6 tiendas oficiales en paralelo:** cada alerta indica `[Falabella]`, `[Sodimac]`, `[Tottus]`, `[Oechsle]`, `[PlazaVea]` o `[Promart]` con su color propio.
 - **Precios CMR vs. Internet:** detecta y etiqueta precios exclusivos **`💳 Precio CMR`**.
-- **Stock PDP en 3 estados:** `in_stock`, `out_of_stock` (cacheados 2h en `.cache/oos_cache.json`) y `unconfirmed` (`⚠️ Stock sin confirmar`).
+- **Stock PDP en 3 estados (Falabella) + stock directo en JSON (VTEX):** descarta agotados confirmados (cache 2h en `.cache/oos_cache.json`).
 - **Memoria inteligente (`seen.json`):** expira productos tras **7 días**, re-notifica si bajan **≥ 5%**, y limita commits automáticos a **4–8 por día** preservando el estado en caché de Actions.
 
 ## Categorías y umbrales por defecto
 
 | Categoría | Tiendas | Descuento mín. | Webhook opcional |
 |---|---|---|---|
-| **Moda Hombre** (≤ S/ 250) | Falabella | `>= 60%` | `DISCORD_WEBHOOK_MODA_HOMBRE` |
-| **Zapatillas Hombre** (≤ S/ 250) | Falabella | `>= 60%` | `DISCORD_WEBHOOK_ZAPATILLAS` |
-| **Smartphones** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_SMARTPHONES` |
-| **Línea Blanca** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_LINEA_BLANCA` |
-| **TV / Televisores** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_TV` |
-| **Laptops / Cómputo** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_LAPTOPS` |
-| **Hogar / Muebles / Sillas** | Falabella, Sodimac, Tottus | `>= 50%` | `DISCORD_WEBHOOK_HOGAR` |
+| **Moda Hombre** (≤ S/ 250) | Falabella, Oechsle | `>= 60%` | `DISCORD_WEBHOOK_MODA_HOMBRE` |
+| **Zapatillas Hombre** (≤ S/ 250) | Falabella, Oechsle | `>= 60%` | `DISCORD_WEBHOOK_ZAPATILLAS` |
+| **Smartphones** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea | `>= 40%` | `DISCORD_WEBHOOK_SMARTPHONES` |
+| **Línea Blanca** | Falabella, Sodimac, Tottus, PlazaVea, Promart | `>= 40%` | `DISCORD_WEBHOOK_LINEA_BLANCA` |
+| **TV / Televisores** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart | `>= 40%` | `DISCORD_WEBHOOK_TV` |
+| **Laptops / Cómputo** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea | `>= 40%` | `DISCORD_WEBHOOK_LAPTOPS` |
+| **Hogar / Muebles / Sillas** | Falabella, Sodimac, Tottus, Promart | `>= 50%` | `DISCORD_WEBHOOK_HOGAR` |
 | **FLASH (cualquier categoría)** | Todas | `>= 70%` | `DISCORD_WEBHOOK_FLASH` (`@here`) |
 
 *(Cualquier webhook opcional no configurado usa automáticamente `DISCORD_WEBHOOK_URL`).*
@@ -49,18 +50,7 @@ Escanea ofertas de tiendas oficiales del ecosistema Falabella (**Falabella, Sodi
 
 ---
 
-## 2. Pasar el repo a público (minutos ilimitados en GitHub Actions)
-
-El historial de Git no contiene `.env`, webhooks reales ni tokens. Todos los webhooks están seguros en GitHub Secrets.
-
-1. En GitHub (`juanmiguelalva/offers-monitor`), ve a **Settings**.
-2. Baja hasta **Danger Zone → Change repository visibility**.
-3. Selecciona **Change visibility → Change to public** y confirma.
-4. No necesitas reconfigurar Secrets ni `cron-job.org`.
-
----
-
-## 3. Probar localmente
+## 2. Probar localmente
 
 ```bash
 pip install -r requirements.txt
@@ -77,7 +67,7 @@ python monitor.py --loop --interval 300
 
 ---
 
-## 4. Configuración en GitHub Actions + cron-job.org
+## 3. Configuración en GitHub Actions + cron-job.org
 
 El workflow usa únicamente `workflow_dispatch`, disparado puntualmente por `cron-job.org`:
 

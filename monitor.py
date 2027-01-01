@@ -1,24 +1,17 @@
 """
 Monitor de descuentos multitienda (Perú)
 ----------------------------------------
-Orquesta el escaneo de ofertas en el ecosistema Falabella (Falabella, Sodimac,
-Tottus), aplica filtro inteligente de tallas en stock y notifica en streaming
-a Discord.
+Orquesta el escaneo paralelo en 6 tiendas oficiales:
+  - Ecosistema Falabella: Falabella, Sodimac, Tottus (stores/falabella.py)
+  - Ecosistema VTEX: Oechsle, PlazaVea, Promart (stores/vtex.py)
 
-Características:
-  1. Arquitectura modular (config.py, sizes.py, stores/falabella.py).
-  2. Filtro inteligente de tallas (S–M ropa superior, 30–32 incl. 40/30/30 y
-     42/32/32 en pantalones, EU 40–41.5 / US 7.5–8.5 en zapatillas) mostrando
-     las tallas en stock dentro de cada alerta.
-  3. IDs prefijados por tienda en seen.json (con migración automática) y
-     caché de productos sin stock por 2h en .cache/oos_cache.json.
-  4. Canal dedicado FLASH (>= 70% descuento) con mención configurable (@here).
-  5. Modos --dry-run y --loop.
+Aplica filtro inteligente de tallas en stock y notifica en streaming a Discord.
 """
 
 import argparse
 import json
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -44,6 +37,7 @@ from stores.falabella import (
     clean_price_float,
     scan_source as scan_falabella_source,
 )
+from stores.vtex import scan_source as scan_vtex_source
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -65,7 +59,7 @@ def _prefix_legacy_id(raw_id: str) -> str:
 def load_state(now: int | None = None) -> dict:
     """
     Carga seen.json en el formato:
-      {"products": {"falabella:<id>": {"price": float, "last_seen": int, "last_notified": int}}}
+      {"products": {"<tienda>:<id>": {"price": float, "last_seen": int, "last_notified": int}}}
     y oos_cache desde .cache/oos_cache.json. Migra automáticamente IDs legacy sin prefijo.
     """
     if now is None:
@@ -341,8 +335,148 @@ def _scan_dispatch(source: dict) -> list[dict]:
     engine = source.get("store_engine", "falabella")
     if engine == "falabella":
         return scan_falabella_source(source)
+    if engine == "vtex":
+        return scan_vtex_source(source)
     print(f"[!] Motor desconocido '{engine}' para {source.get('name')}")
     return []
+
+
+def _process_source(
+    source: dict,
+    state: dict,
+    seen_this_run: set[str],
+    state_lock: threading.Lock,
+    now: int,
+    day_ts: int,
+    dry_run: bool,
+) -> tuple[int, int, int, int]:
+    found = _scan_dispatch(source)
+    unique_cat = []
+    with state_lock:
+        for p in found:
+            pid = str(p["id"])
+            if pid in seen_this_run:
+                continue
+            seen_this_run.add(pid)
+            unique_cat.append(p)
+        candidates = [p for p in unique_cat if should_notify(p, state, now)]
+        if not candidates:
+            if not dry_run:
+                save_state(state, now)
+            return len(unique_cat), 0, 0, 0
+
+        already_verified = [p for p in candidates if p.get("pdp_verified")]
+        need_pdp = []
+        oos_count = 0
+        oos_cache = state["oos_cache"]
+        for p in candidates:
+            if p.get("pdp_verified"):
+                continue
+            pid = str(p["id"])
+            oos_ts = oos_cache.get(pid)
+            if oos_ts and (now - oos_ts < OOS_CACHE_TTL_SECONDS):
+                oos_count += 1
+                continue
+            need_pdp.append(p)
+
+    notify_products = list(already_verified)
+    no_size_count = 0
+
+    if need_pdp:
+        print(f"    [*] Verificando stock/tallas PDP para {len(need_pdp)} candidatos de {source['name']}...")
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            future_map = {
+                executor.submit(
+                    check_pdp_stock_and_sizes,
+                    p["url"],
+                    p.get("size_category"),
+                    p.get("name", ""),
+                ): p
+                for p in need_pdp
+            }
+            for fut in as_completed(future_map):
+                p = future_map[fut]
+                res = fut.result()
+                status = res["status"]
+                if status == "out_of_stock":
+                    with state_lock:
+                        state["oos_cache"][str(p["id"])] = now
+                    oos_count += 1
+                    print(f"      [X] Sin stock confirmado: {p['name']} (S/ {p['current_price']})")
+                elif status == "unconfirmed":
+                    p["stock_unconfirmed"] = True
+                    notify_products.append(p)
+                elif not res["size_match"]:
+                    no_size_count += 1
+                    print(f"      [X] Sin tu talla en stock: {p['name']} (S/ {p['current_price']})")
+                else:
+                    p["matched_sizes"] = res.get("matched_sizes", [])
+                    p["size_fallback"] = res.get("size_fallback", False)
+                    notify_products.append(p)
+
+    notified_count = 0
+    if notify_products:
+        flash_delivered_ids: set[str] = set()
+        if GLOBAL_DISCORD_WEBHOOK_FLASH:
+            flash_products = [p for p in notify_products if p["discount"] >= FLASH_MIN_DISCOUNT]
+            if flash_products:
+                print(
+                    f"    [*] [FLASH] Enviando {len(flash_products)} súper ofertas "
+                    f"(>= {FLASH_MIN_DISCOUNT}%)..."
+                )
+                f_ok = send_to_discord(
+                    flash_products,
+                    GLOBAL_DISCORD_WEBHOOK_FLASH,
+                    is_flash=True,
+                    dry_run=dry_run,
+                )
+                flash_delivered_ids = {str(p["id"]) for p in f_ok}
+
+        w_url = get_webhook_for_source(source)
+        cat_ok = send_to_discord(notify_products, w_url, dry_run=dry_run)
+        delivered_ids = {str(p["id"]) for p in cat_ok} | (
+            flash_delivered_ids if not w_url else set()
+        )
+
+        with state_lock:
+            for p in notify_products:
+                pid = str(p["id"])
+                if pid in delivered_ids:
+                    notified_count += 1
+                    if not dry_run:
+                        state["products"][pid] = {
+                            "price": p.get("current_price_num") or clean_price_float(p.get("current_price")),
+                            "last_seen": day_ts,
+                            "last_notified": now,
+                        }
+
+    if not dry_run:
+        with state_lock:
+            save_state(state, now)
+
+    return len(unique_cat), oos_count, no_size_count, notified_count
+
+
+def _run_store_group(
+    group_sources: list[dict],
+    state: dict,
+    seen_this_run: set[str],
+    state_lock: threading.Lock,
+    now: int,
+    day_ts: int,
+    dry_run: bool,
+) -> tuple[int, int, int, int]:
+    found = oos = no_size = notified = 0
+    for source in group_sources:
+        try:
+            f, o, ns, n = _process_source(source, state, seen_this_run, state_lock, now, day_ts, dry_run)
+            found += f
+            oos += o
+            no_size += ns
+            notified += n
+        except Exception as e:
+            print(f"[!] Error escaneando {source.get('store_name', 'Falabella')} / {source.get('name')}: {e}")
+    return found, oos, no_size, notified
 
 
 def run_once(dry_run: bool = False) -> None:
@@ -351,109 +485,35 @@ def run_once(dry_run: bool = False) -> None:
     day_ts = (now // 86400) * 86400
     state = load_state(now)
     seen_this_run: set[str] = set()
+    state_lock = threading.Lock()
 
-    total_found = 0
-    total_notified = 0
-    total_oos = 0
-    total_no_size = 0
+    groups: dict[str, list[dict]] = {}
+    for source in SOURCES:
+        grp = source.get("store_group") or source.get("store_engine", "falabella")
+        groups.setdefault(grp, []).append(source)
 
+    total_found = total_oos = total_no_size = total_notified = 0
     try:
-        for source in SOURCES:
-            found = _scan_dispatch(source)
-            unique_cat = []
-            for p in found:
-                pid = str(p["id"])
-                if pid in seen_this_run:
-                    continue
-                seen_this_run.add(pid)
-                unique_cat.append(p)
-
-            total_found += len(unique_cat)
-            candidates = [p for p in unique_cat if should_notify(p, state, now)]
-            if not candidates:
-                if not dry_run:
-                    save_state(state, now)
-                continue
-
-            # Omitir productos en caché sin stock (< 2h)
-            to_check = []
-            oos_cache = state["oos_cache"]
-            for p in candidates:
-                pid = str(p["id"])
-                oos_ts = oos_cache.get(pid)
-                if oos_ts and (now - oos_ts < OOS_CACHE_TTL_SECONDS):
-                    total_oos += 1
-                    continue
-                to_check.append(p)
-
-            notify_products = []
-            if to_check:
-                print(f"    [*] Verificando stock/tallas PDP para {len(to_check)} candidatos de {source['name']}...")
-                with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-                    future_map = {
-                        executor.submit(
-                            check_pdp_stock_and_sizes,
-                            p["url"],
-                            p.get("size_category"),
-                            p.get("name", ""),
-                        ): p
-                        for p in to_check
-                    }
-                    for fut in as_completed(future_map):
-                        p = future_map[fut]
-                        res = fut.result()
-                        status = res["status"]
-                        if status == "out_of_stock":
-                            state["oos_cache"][str(p["id"])] = now
-                            total_oos += 1
-                            print(f"      [X] Sin stock confirmado: {p['name']} (S/ {p['current_price']})")
-                        elif status == "unconfirmed":
-                            p["stock_unconfirmed"] = True
-                            notify_products.append(p)
-                        elif not res["size_match"]:
-                            total_no_size += 1
-                            print(f"      [X] Sin tu talla en stock: {p['name']} (S/ {p['current_price']})")
-                        else:
-                            p["matched_sizes"] = res.get("matched_sizes", [])
-                            p["size_fallback"] = res.get("size_fallback", False)
-                            notify_products.append(p)
-
-            if notify_products:
-                flash_delivered_ids: set[str] = set()
-                if GLOBAL_DISCORD_WEBHOOK_FLASH:
-                    flash_products = [p for p in notify_products if p["discount"] >= FLASH_MIN_DISCOUNT]
-                    if flash_products:
-                        print(
-                            f"    [*] [FLASH] Enviando {len(flash_products)} súper ofertas "
-                            f"(>= {FLASH_MIN_DISCOUNT}%)..."
-                        )
-                        f_ok = send_to_discord(
-                            flash_products,
-                            GLOBAL_DISCORD_WEBHOOK_FLASH,
-                            is_flash=True,
-                            dry_run=dry_run,
-                        )
-                        flash_delivered_ids = {str(p["id"]) for p in f_ok}
-
-                w_url = get_webhook_for_source(source)
-                cat_ok = send_to_discord(notify_products, w_url, dry_run=dry_run)
-                delivered_ids = {str(p["id"]) for p in cat_ok} | (
-                    flash_delivered_ids if not w_url else set()
+        with ThreadPoolExecutor(max_workers=max(1, len(groups))) as executor:
+            futures = [
+                executor.submit(
+                    _run_store_group,
+                    grp_sources,
+                    state,
+                    seen_this_run,
+                    state_lock,
+                    now,
+                    day_ts,
+                    dry_run,
                 )
-
-                for p in notify_products:
-                    pid = str(p["id"])
-                    if pid in delivered_ids:
-                        total_notified += 1
-                        if not dry_run:
-                            state["products"][pid] = {
-                                "price": p.get("current_price_num") or clean_price_float(p.get("current_price")),
-                                "last_seen": day_ts,
-                                "last_notified": now,
-                            }
-
-            if not dry_run:
-                save_state(state, now)
+                for grp_sources in groups.values()
+            ]
+            for fut in as_completed(futures):
+                f, o, ns, n = fut.result()
+                total_found += f
+                total_oos += o
+                total_no_size += ns
+                total_notified += n
     finally:
         if not dry_run:
             save_state(state, now)
