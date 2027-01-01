@@ -4,7 +4,7 @@ Escanea ofertas de **10 tiendas oficiales de Perú** (**Falabella, Sodimac, Tott
 
 ## Estructura modular
 
-- `config.py` — 40 fuentes (10 tiendas / 7 categorías), umbrales, colores por tienda y variables de entorno.
+- `config.py` — 76 fuentes (10 tiendas / 11 categorías), umbrales, filtros anti-accesorios, colores por tienda y variables de entorno.
 - `sizes.py` — normalizador y filtro inteligente de tallas (`S/M/L`, `30–34`, `40/30/30`, `44/34/34`, zapatillas `EU 40–42.5` / `US 7.5–9`).
 - `stores/falabella.py` — motor de scraping concurrente para Falabella, Sodimac y Tottus.
 - `stores/vtex.py` — motor VTEX (API JSON directa, `sellerId=1`) para Oechsle, PlazaVea, Promart, Coolbox, Estilos, Metro y Wong.
@@ -33,7 +33,11 @@ Escanea ofertas de **10 tiendas oficiales de Perú** (**Falabella, Sodimac, Tott
 | **Línea Blanca** | Falabella, Sodimac, Tottus, PlazaVea, Promart, Estilos, Metro, Wong | `>= 40%` | `DISCORD_WEBHOOK_LINEA_BLANCA` |
 | **TV / Televisores** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart, Coolbox, Estilos, Metro, Wong | `>= 40%` | `DISCORD_WEBHOOK_TV` |
 | **Laptops / Cómputo** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Coolbox, Estilos, Metro, Wong | `>= 40%` | `DISCORD_WEBHOOK_LAPTOPS` |
-| **Hogar / Muebles / Sillas** | Falabella, Sodimac, Tottus, Promart, Coolbox, Estilos, Metro, Wong | `>= 50%` | `DISCORD_WEBHOOK_HOGAR` |
+| **Hogar / Muebles / Sillas / Dormitorio** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart, Coolbox, Estilos, Metro, Wong | `>= 50%` | `DISCORD_WEBHOOK_HOGAR` |
+| **Audio** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart, Coolbox, Estilos, Metro, Wong | `>= 40%` | `DISCORD_WEBHOOK_AUDIO` |
+| **Videojuegos / Gamer** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart, Coolbox, Estilos, Metro, Wong | `>= 35%` | `DISCORD_WEBHOOK_GAMER` |
+| **Perfumes** | Falabella, Sodimac, Tottus, Oechsle, Promart, Estilos | `>= 45%` | `DISCORD_WEBHOOK_PERFUMES` |
+| **Herramientas / Ferretería** | Falabella, Sodimac, Tottus, Oechsle, PlazaVea, Promart, Coolbox | `>= 45%` | `DISCORD_WEBHOOK_HERRAMIENTAS` |
 | **FLASH (cualquier categoría)** | Todas | `>= 70%` | `DISCORD_WEBHOOK_FLASH` (`@here`) |
 
 *(Cualquier webhook opcional no configurado usa automáticamente `DISCORD_WEBHOOK_URL`).*
