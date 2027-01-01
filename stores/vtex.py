@@ -12,7 +12,7 @@ import time
 import requests
 from requests.adapters import HTTPAdapter
 
-from config import get_webhook_for_source
+from config import get_webhook_for_source, passes_category_filters
 from sizes import filter_matching_sizes
 
 PAGE_SIZE = 50
@@ -198,6 +198,9 @@ def extract_products(
             page_max_discount = discount
 
         if discount < min_discount:
+            continue
+
+        if not passes_category_filters(product_name, best_price, category_name):
             continue
 
         matched_sizes: list[str] = []

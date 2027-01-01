@@ -17,6 +17,7 @@ from config import (
     MAX_WORKERS,
     SELLER_FACET_FALABELLA_ONLY,
     get_webhook_for_source,
+    passes_category_filters,
 )
 from sizes import filter_matching_sizes
 
@@ -243,11 +244,15 @@ def extract_products(
         if not prod_id:
             continue
 
+        name = item.get("displayName", "(sin nombre)")
+        if not passes_category_filters(name, best_price_num, category_name):
+            continue
+
         store = _normalize_seller(item.get("sellerName"))
         products.append({
             "id": f"falabella:{prod_id}",
             "store": store,
-            "name": item.get("displayName", "(sin nombre)"),
+            "name": name,
             "brand": item.get("brand", ""),
             "discount": discount,
             "current_price": current_price,

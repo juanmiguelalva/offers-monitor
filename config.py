@@ -3,6 +3,7 @@ Configuración central del monitor de descuentos multitienda (Perú).
 """
 
 import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
@@ -551,6 +552,89 @@ SOURCES = [
         "size_category": None,
     },
 ]
+
+
+# Filtros anti-accesorios por categoría (mantiene smartwatches/smartbands en Smartphones)
+CATEGORY_FILTERS = {
+    "Smartphones": {
+        "min_price": 120,
+        "exclude_keywords": (
+            r"\bcase\b",
+            "funda",
+            "carcasa",
+            "mica",
+            "vidrio templado",
+            "protector",
+            "cable",
+            "cargador",
+            "adaptador",
+            "soporte",
+            "power bank",
+            "powerbank",
+            "batería externa",
+            "bateria externa",
+            "chip ",
+            r"\besim\b",
+            "correa",
+        ),
+    },
+    "TV / Televisores": {
+        "min_price": 300,
+        "exclude_keywords": (
+            "antena",
+            "soporte",
+            "control remoto",
+            "cable hdmi",
+            "convertidor",
+            "brazo ",
+        ),
+    },
+    "Laptops / Cómputo": {
+        "min_price": 500,
+        "exclude_keywords": (
+            "funda",
+            "mochila",
+            "maletin",
+            "maletín",
+            "mouse",
+            "teclado",
+            "mousepad",
+            "hub usb",
+            "cargador",
+            "soporte",
+            "cooler",
+        ),
+    },
+    "Hogar / Muebles / Sillas": {
+        "min_price": 45,
+        "exclude_keywords": (
+            "porta papel",
+            "portapapel",
+            "gancho",
+            "percha",
+        ),
+    },
+}
+
+
+def passes_category_filters(name: str, price_num: float, category_name: str) -> bool:
+    rules = CATEGORY_FILTERS.get(category_name)
+    if not rules:
+        return True
+
+    min_price = rules.get("min_price")
+    if min_price is not None and price_num > 0 and price_num < min_price:
+        return False
+
+    name_low = (name or "").lower()
+    for kw in rules.get("exclude_keywords", ()):
+        if kw.startswith(r"\b") or kw.endswith(r"\b"):
+            if re.search(kw, name_low):
+                return False
+        elif kw in name_low:
+            return False
+
+    return True
 
 
 def get_webhook_for_source(source: dict) -> str:
