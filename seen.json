@@ -675,6 +675,21 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "estilos:229133": {
+      "price": 1399.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
+    "estilos:229134": {
+      "price": 1399.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
+    "estilos:229135": {
+      "price": 1399.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "estilos:229136": {
       "price": 1699.0,
       "last_seen": 1798761600,
@@ -1995,6 +2010,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "estilos:254407": {
+      "price": 949.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "estilos:254408": {
       "price": 949.0,
       "last_seen": 1798761600,
@@ -2130,6 +2150,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "estilos:255100": {
+      "price": 3349.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "estilos:255101": {
       "price": 3349.0,
       "last_seen": 1798761600,
@@ -2199,6 +2224,21 @@
       "price": 1649.0,
       "last_seen": 1798761600,
       "last_notified": 1798830022
+    },
+    "estilos:255121": {
+      "price": 1699.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
+    "estilos:255122": {
+      "price": 1699.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
+    "estilos:255123": {
+      "price": 1699.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "estilos:255124": {
       "price": 2999.0,
@@ -2304,6 +2344,11 @@
       "price": 2299.0,
       "last_seen": 1798761600,
       "last_notified": 1798830022
+    },
+    "estilos:255175": {
+      "price": 1999.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "estilos:255184": {
       "price": 7.47,
@@ -2884,6 +2929,16 @@
       "price": 2349.0,
       "last_seen": 1798761600,
       "last_notified": 1798837244
+    },
+    "estilos:261459": {
+      "price": 3449.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
+    "estilos:261460": {
+      "price": 3449.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "estilos:261461": {
       "price": 2849.0,
@@ -3915,6 +3970,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798837244
     },
+    "estilos:296836": {
+      "price": 2099.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "estilos:296839": {
       "price": 1799.0,
       "last_seen": 1798761600,
@@ -4255,6 +4315,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798826425
     },
+    "falabella:127976018": {
+      "price": 399.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "falabella:127976020": {
       "price": 399.0,
       "last_seen": 1798761600,
@@ -4575,10 +4640,20 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "falabella:141342900": {
+      "price": 1599.9,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "falabella:141342906": {
       "price": 1399.9,
       "last_seen": 1798761600,
       "last_notified": 1798830022
+    },
+    "falabella:141342953": {
+      "price": 1499.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "falabella:142014609": {
       "price": 1249.0,
@@ -4820,6 +4895,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798826425
     },
+    "falabella:149097868": {
+      "price": 2159.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "falabella:149097870": {
       "price": 1249.0,
       "last_seen": 1798761600,
@@ -4829,6 +4909,11 @@
       "price": 3099.0,
       "last_seen": 1798761600,
       "last_notified": 1798833624
+    },
+    "falabella:149098173": {
+      "price": 1969.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "falabella:149098382": {
       "price": 2399.0,
@@ -5189,6 +5274,11 @@
       "price": 799.0,
       "last_seen": 1798761600,
       "last_notified": 1798830022
+    },
+    "falabella:16409455": {
+      "price": 899.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "falabella:16409456": {
       "price": 449.9,
@@ -6479,6 +6569,11 @@
       "price": 699.0,
       "last_seen": 1798765796,
       "last_notified": 1798765796
+    },
+    "falabella:20778794": {
+      "price": 229.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "falabella:20827668": {
       "price": 899.0,
@@ -12220,6 +12315,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "falabella:prod18441512": {
+      "price": 5999.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
+    },
     "falabella:prod18441514": {
       "price": 5999.0,
       "last_seen": 1798761600,
@@ -12229,6 +12329,11 @@
       "price": 5999.0,
       "last_seen": 1798761600,
       "last_notified": 1798826425
+    },
+    "falabella:prod18441518": {
+      "price": 5999.0,
+      "last_seen": 1798761600,
+      "last_notified": 1798840845
     },
     "falabella:prod18441520": {
       "price": 5999.0,
