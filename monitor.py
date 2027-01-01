@@ -111,6 +111,8 @@ OOS_CACHE_TTL_SECONDS = 2 * 3600   # 2 horas en caché sin stock
 PRICE_DROP_RATIO = 0.95            # Re-notificar si baja >= 5%
 
 SEEN_FILE = Path(__file__).parent / "seen.json"
+CACHE_DIR = Path(__file__).parent / ".cache"
+OOS_CACHE_FILE = CACHE_DIR / "oos_cache.json"
 BASE_URL = "https://www.falabella.com.pe"
 
 HEADERS = {
@@ -379,90 +381,117 @@ def scan_source(source: dict) -> list[dict]:
 
 def load_state(now: int | None = None) -> dict:
     """
-    Carga seen.json en el nuevo formato:
-      {"products": {id: {"price": float, "last_seen": int, "last_notified": int}},
-       "oos_cache": {id: int}}
-    Soporta migración transparente desde formatos legacy (dict[str, float] o list[str]).
+    Carga seen.json en el formato:
+      {"products": {id: {"price": float, "last_seen": int, "last_notified": int}}}
+    y carga oos_cache desde .cache/oos_cache.json (manteniendo migración si
+    todavía viene dentro de seen.json o desde formatos legacy).
     """
     if now is None:
         now = int(time.time())
+    day_ts = (now // 86400) * 86400
     state = {"products": {}, "oos_cache": {}}
-    if not SEEN_FILE.exists():
-        return state
 
-    try:
-        data = json.loads(SEEN_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"[!] Error leyendo {SEEN_FILE}: {e}")
-        return state
+    if SEEN_FILE.exists():
+        try:
+            data = json.loads(SEEN_FILE.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"[!] Error leyendo {SEEN_FILE}: {e}")
+            data = None
 
-    if isinstance(data, list):
-        for item_id in data:
-            state["products"][str(item_id)] = {
-                "price": 0.0,
-                "last_seen": now,
-                "last_notified": now,
-            }
-    elif isinstance(data, dict):
-        if "products" in data and isinstance(data["products"], dict):
-            for k, v in data["products"].items():
-                if isinstance(v, dict):
-                    state["products"][str(k)] = {
-                        "price": clean_price_float(v.get("price")),
-                        "last_seen": int(v.get("last_seen", now)),
-                        "last_notified": int(v.get("last_notified", now)),
-                    }
-                else:
-                    state["products"][str(k)] = {
-                        "price": clean_price_float(v),
-                        "last_seen": now,
-                        "last_notified": now,
-                    }
-            oos_raw = data.get("oos_cache", {})
-            if isinstance(oos_raw, dict):
-                for k, ts in oos_raw.items():
-                    try:
-                        state["oos_cache"][str(k)] = int(ts)
-                    except (ValueError, TypeError):
-                        pass
-        else:
-            # Formato legacy: {id: price_float}
-            for k, v in data.items():
-                state["products"][str(k)] = {
-                    "price": clean_price_float(v),
-                    "last_seen": now,
+        if isinstance(data, list):
+            for item_id in data:
+                state["products"][str(item_id)] = {
+                    "price": 0.0,
+                    "last_seen": day_ts,
                     "last_notified": now,
                 }
+        elif isinstance(data, dict):
+            if "products" in data and isinstance(data["products"], dict):
+                for k, v in data["products"].items():
+                    if isinstance(v, dict):
+                        state["products"][str(k)] = {
+                            "price": clean_price_float(v.get("price")),
+                            "last_seen": int(v.get("last_seen", day_ts)),
+                            "last_notified": int(v.get("last_notified", now)),
+                        }
+                    else:
+                        state["products"][str(k)] = {
+                            "price": clean_price_float(v),
+                            "last_seen": day_ts,
+                            "last_notified": now,
+                        }
+                oos_raw = data.get("oos_cache", {})
+                if isinstance(oos_raw, dict):
+                    for k, ts in oos_raw.items():
+                        try:
+                            state["oos_cache"][str(k)] = int(ts)
+                        except (ValueError, TypeError):
+                            pass
+            else:
+                # Formato legacy: {id: price_float}
+                for k, v in data.items():
+                    state["products"][str(k)] = {
+                        "price": clean_price_float(v),
+                        "last_seen": day_ts,
+                        "last_notified": now,
+                    }
+
+    if OOS_CACHE_FILE.exists():
+        try:
+            oos_disk = json.loads(OOS_CACHE_FILE.read_text(encoding="utf-8"))
+            if isinstance(oos_disk, dict):
+                for k, ts in oos_disk.items():
+                    try:
+                        pid = str(k)
+                        ts_int = int(ts)
+                        if ts_int > state["oos_cache"].get(pid, 0):
+                            state["oos_cache"][pid] = ts_int
+                    except (ValueError, TypeError):
+                        pass
+        except Exception as e:
+            print(f"[!] Error leyendo {OOS_CACHE_FILE}: {e}")
+
     return state
 
 
 def save_state(state: dict, now: int | None = None) -> None:
-    """Purga entradas expiradas (products > 7d, oos_cache > 2h) y guarda seen.json ordenado."""
+    """
+    Purga entradas expiradas (products > 7d, oos_cache > 2h).
+    Guarda oos_cache en .cache/oos_cache.json y actualiza seen.json solo si cambió.
+    """
     if now is None:
         now = int(time.time())
+    day_ts = (now // 86400) * 86400
 
-    pruned_products = {
-        str(k): v
-        for k, v in sorted(state.get("products", {}).items(), key=lambda x: str(x[0]))
-        if now - int(v.get("last_seen", 0)) <= SEEN_TTL_SECONDS
-    }
     pruned_oos = {
         str(k): int(ts)
         for k, ts in sorted(state.get("oos_cache", {}).items(), key=lambda x: str(x[0]))
         if now - int(ts) <= OOS_CACHE_TTL_SECONDS
     }
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    OOS_CACHE_FILE.write_text(json.dumps(pruned_oos, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    payload = {
-        "products": pruned_products,
-        "oos_cache": pruned_oos,
+    pruned_products = {
+        str(k): v
+        for k, v in sorted(state.get("products", {}).items(), key=lambda x: str(x[0]))
+        if day_ts - int(v.get("last_seen", 0)) <= SEEN_TTL_SECONDS
     }
-    SEEN_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    payload_text = json.dumps({"products": pruned_products}, ensure_ascii=False, indent=2)
+
+    if SEEN_FILE.exists():
+        try:
+            if SEEN_FILE.read_text(encoding="utf-8") == payload_text:
+                return
+        except Exception:
+            pass
+
+    SEEN_FILE.write_text(payload_text, encoding="utf-8")
 
 
 def should_notify(product: dict, state: dict, now: int) -> bool:
     """
     Retorna True si el producto es nuevo o si bajó >= 5% respecto al último precio notificado.
-    Actualiza last_seen para los productos ya registrados.
+    Actualiza last_seen redondeado al día UTC para evitar commits innecesarios.
     """
     prod_id = str(product["id"])
     curr_price_num = product.get("current_price_num")
@@ -475,7 +504,7 @@ def should_notify(product: dict, state: dict, now: int) -> bool:
         return True
 
     entry = products[prod_id]
-    entry["last_seen"] = now
+    entry["last_seen"] = (now // 86400) * 86400
     old_price_num = clean_price_float(entry.get("price"))
 
     if old_price_num > 0 and curr_price_num > 0 and curr_price_num <= old_price_num * PRICE_DROP_RATIO:
@@ -750,7 +779,7 @@ def run_once(dry_run: bool = False) -> None:
                         if not dry_run:
                             state["products"][pid] = {
                                 "price": p.get("current_price_num") or clean_price_float(p.get("current_price")),
-                                "last_seen": now,
+                                "last_seen": (now // 86400) * 86400,
                                 "last_notified": now,
                             }
 

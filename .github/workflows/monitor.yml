@@ -25,6 +25,20 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
+      - name: Restaurar caché de estado
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: monitor-state-${{ github.run_id }}
+          restore-keys: |
+            monitor-state-
+
+      - name: Sincronizar seen.json desde caché
+        run: |
+          if [ -f .cache/seen.json ]; then
+            cp .cache/seen.json seen.json
+          fi
+
       - name: Correr el monitor
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -44,13 +58,33 @@ jobs:
           ONLY_AVAILABLE_LOCAL: "false"
         run: python monitor.py
 
-      - name: Guardar seen.json actualizado
+      - name: Preparar caché de estado
+        if: always()
+        run: |
+          mkdir -p .cache
+          cp seen.json .cache/seen.json
+
+      - name: Guardar caché de estado
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: monitor-state-${{ github.run_id }}
+
+      - name: Guardar seen.json actualizado (máx. 5 commits/día)
         run: |
           git config user.name "Miguel Alva"
           git config user.email "94233721+juanmiguelalva@users.noreply.github.com"
           git add seen.json
           if ! git diff --cached --quiet; then
-            git commit -m "Actualiza productos ya notificados"
-            git pull --rebase -X ours origin main
-            git push
+            TODAY_PE=$(TZ="America/Lima" date +%Y-%m-%d)
+            TODAY_COMMITS=$(git log --since="${TODAY_PE} 00:00:00 -0500" --grep="Actualiza productos ya notificados" --oneline | wc -l)
+            echo "Commits automáticos hoy (${TODAY_PE} PE): ${TODAY_COMMITS}/5"
+            if [ "${TODAY_COMMITS}" -lt 5 ]; then
+              git commit -m "Actualiza productos ya notificados"
+              git pull --rebase -X ours origin main
+              git push
+            else
+              echo "Límite diario de 5 commits alcanzado; estado preservado en caché de Actions."
+            fi
           fi
