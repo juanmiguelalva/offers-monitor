@@ -46,8 +46,8 @@ jobs:
 
       - name: Guardar seen.json actualizado
         run: |
-          git config user.name "falabella-monitor-bot"
-          git config user.email "actions@github.com"
+          git config user.name "Miguel Alva"
+          git config user.email "94233721+juanmiguelalva@users.noreply.github.com"
           git add seen.json
           if ! git diff --cached --quiet; then
             git commit -m "Actualiza productos ya notificados"
