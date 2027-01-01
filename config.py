@@ -1,0 +1,134 @@
+"""
+Configuración central del monitor de descuentos multitienda (Perú).
+"""
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).parent
+ENV_FILE = BASE_DIR / ".env"
+
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, val = line.split("=", 1)
+            os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+# Rutas de estado y caché
+SEEN_FILE = BASE_DIR / "seen.json"
+CACHE_DIR = BASE_DIR / ".cache"
+OOS_CACHE_FILE = CACHE_DIR / "oos_cache.json"
+
+# Parámetros de ejecución
+MAX_PAGES_PER_SOURCE = 60
+MAX_WORKERS = 4
+SEEN_TTL_SECONDS = 7 * 86400       # 7 días sin aparecer -> expira
+OOS_CACHE_TTL_SECONDS = 2 * 3600   # 2 horas en caché sin stock
+PRICE_DROP_RATIO = 0.95            # Re-notificar si baja >= 5%
+
+# Discord
+GLOBAL_DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+FLASH_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT_FLASH", "70"))
+GLOBAL_DISCORD_WEBHOOK_FLASH = os.environ.get("DISCORD_WEBHOOK_FLASH", "").strip()
+FLASH_MENTION = os.environ.get("FLASH_MENTION", "@here").strip()
+
+STORE_COLORS = {
+    "Falabella": 0xEB0029,
+    "Sodimac": 0x0056A6,
+    "Tottus": 0x43B02A,
+    "Oechsle": 0xE6007E,
+    "PlazaVea": 0xE30613,
+    "Promart": 0xFF6B00,
+}
+
+# Ubicación opcional (ej. 150801 Huacho, 150101 Lima)
+POLITICAL_ID = os.environ.get("POLITICAL_ID", "").strip()
+ONLY_AVAILABLE_LOCAL = os.environ.get("ONLY_AVAILABLE_LOCAL", "false").lower() in ("true", "1", "yes")
+
+SELLER_FACET_FALABELLA_ONLY = "f.derived.variant.sellerId=FALABELLA&facetSelected=true"
+SELLER_FACET_MULTI = "f.derived.variant.sellerId=FALABELLA%3A%3ASODIMAC%3A%3ATOTTUS&facetSelected=true"
+
+if ONLY_AVAILABLE_LOCAL:
+    _local_suffix = "&f.shipping.hd_next_day_politicalId=yes"
+    if POLITICAL_ID:
+        _local_suffix += f"&politicalId={POLITICAL_ID}"
+    SELLER_FACET_FALABELLA_ONLY += _local_suffix
+    SELLER_FACET_MULTI += _local_suffix
+
+PRICE_UNDER_250 = "f.range.derived.price.search=HASTA+S%2F+50%3A%3AS%2F+100+-+S%2F+250%3A%3AS%2F+50+-+S%2F+100"
+
+SOURCES = [
+    {
+        "name": "Moda Hombre",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat4100481/Moda-Hombre",
+        "extra_facet": PRICE_UNDER_250,
+        "seller_facet": SELLER_FACET_FALABELLA_ONLY,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_MODA", "60")),
+        "webhook_env": "DISCORD_WEBHOOK_MODA_HOMBRE",
+        "size_category": "clothing",
+    },
+    {
+        "name": "Zapatillas Hombre",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat6630531/Zapatillas-Hombre",
+        "extra_facet": PRICE_UNDER_250,
+        "seller_facet": SELLER_FACET_FALABELLA_ONLY,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_ZAPATILLAS", "60")),
+        "webhook_env": "DISCORD_WEBHOOK_ZAPATILLAS",
+        "size_category": "shoes",
+    },
+    {
+        "name": "Smartphones",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/CATG15605/Smartphones",
+        "seller_facet": SELLER_FACET_MULTI,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_SMARTPHONES", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_SMARTPHONES",
+        "size_category": None,
+    },
+    {
+        "name": "Línea Blanca",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat6370521/Linea-blanca",
+        "seller_facet": SELLER_FACET_MULTI,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_LINEA_BLANCA", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_LINEA_BLANCA",
+        "size_category": None,
+    },
+    {
+        "name": "TV / Televisores",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat210477/TV-Televisores",
+        "seller_facet": SELLER_FACET_MULTI,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_TV", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_TV",
+        "size_category": None,
+    },
+    {
+        "name": "Laptops / Cómputo",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/cat40712/Laptops",
+        "seller_facet": SELLER_FACET_MULTI,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_LAPTOPS", "40")),
+        "webhook_env": "DISCORD_WEBHOOK_LAPTOPS",
+        "size_category": None,
+    },
+    {
+        "name": "Hogar / Muebles / Sillas",
+        "store_engine": "falabella",
+        "url": "https://www.falabella.com.pe/falabella-pe/category/CATG11951/Muebles-y-Organizacion",
+        "seller_facet": SELLER_FACET_MULTI,
+        "min_discount": int(os.environ.get("MIN_DISCOUNT_HOGAR", "50")),
+        "webhook_env": "DISCORD_WEBHOOK_HOGAR",
+        "size_category": None,
+        "max_pages": 30,
+    },
+]
+
+
+def get_webhook_for_source(source: dict) -> str:
+    env_name = source.get("webhook_env", "")
+    specific_webhook = os.environ.get(env_name, "").strip() if env_name else ""
+    return specific_webhook if specific_webhook else GLOBAL_DISCORD_WEBHOOK_URL.strip()

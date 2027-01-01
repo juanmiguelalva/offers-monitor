@@ -1,36 +1,66 @@
-# Monitor de descuentos Falabella Perú
+# Monitor de descuentos multitienda (Perú)
 
-Escanea categorías de `falabella.com.pe` (solo **Vendido por Falabella**) y notifica en streaming a Discord las mejores ofertas apenas termina cada categoría.
+Escanea ofertas de tiendas oficiales del ecosistema Falabella (**Falabella, Sodimac y Tottus**), filtra por tus **tallas en stock**, y notifica en streaming a Discord apenas termina cada categoría.
+
+## Estructura modular
+
+- `config.py` — categorías, umbrales, colores por tienda y variables de entorno.
+- `sizes.py` — normalizador y filtro inteligente de tallas (`S/M`, `30–32`, `40/30/30`, zapatillas `EU 40–41.5` / `US 7.5–8.5`).
+- `stores/falabella.py` — motor de scraping concurrente para Falabella, Sodimac y Tottus.
+- `monitor.py` — orquestador, estado `seen.json` prefijado por tienda, caché de agotados y envío a Discord.
 
 ## Características
 
-- **Escaneo concurrente:** usa `requests.Session` por hilo y `ThreadPoolExecutor` con reintentos y backoff exponencial.
-- **Notificación en streaming:** envía alertas a Discord apenas termina cada categoría (sin esperar a que terminen las 5).
-- **Precios CMR vs. Internet:** detecta precios exclusivos de Tarjeta CMR y los etiqueta con `💳 Precio CMR`, mostrando también el precio internet si existe, además de calcular el descuento real respecto al precio tachado.
-- **Verificación de stock en 3 estados:** consulta el PDP de forma concurrente (`in_stock`, `out_of_stock`, `unconfirmed`). Los sin stock confirmados se cachean por **2 horas**; si la consulta falla (`403`/timeout), la oferta igual se envía marcada como `⚠️ Stock sin confirmar`.
-- **Memoria inteligente (`seen.json`):** expira productos tras **7 días** sin aparecer y re-notifica si bajan **≥ 5%** respecto al último precio avisado.
-- **Ofertas FLASH (`≥ 70%`):** envía mención configurable (`FLASH_MENTION`, por defecto `@here`) en el canal Flash.
+- **Filtro inteligente de tallas (sin requests extra):**
+  - **Ropa superior:** `S`, `M` (`Small`, `Medium`, `S/M`, `CH`, `MED`).
+  - **Pantalones / jeans / joggers:** `30`, `32` (reconoce `40/30/30`, `42/32/32`, `30x32`, `W30`, `W32`, escala EU `40`/`42`).
+  - **Zapatillas:** EU `40–41.5` / US `7.5–8.5` / `25.5–26.5 cm`.
+  - Si un producto es `Talla Única` o no trae tallas legibles, igual se envía avisando.
+  - Cada alerta de ropa o calzado muestra **`📏 Tallas en stock: ...`**.
+- **Multitienda oficial:** etiqueta cada alerta con `[Falabella]`, `[Sodimac]` o `[Tottus]` y su color propio.
+- **Precios CMR vs. Internet:** detecta y etiqueta precios exclusivos **`💳 Precio CMR`**.
+- **Stock PDP en 3 estados:** `in_stock`, `out_of_stock` (cacheados 2h en `.cache/oos_cache.json`) y `unconfirmed` (`⚠️ Stock sin confirmar`).
+- **Memoria inteligente (`seen.json`):** expira productos tras **7 días**, re-notifica si bajan **≥ 5%**, y limita commits automáticos a **4–8 por día** preservando el estado en caché de Actions.
 
-## Umbrales de descuento por defecto
+## Categorías y umbrales por defecto
 
-- **Moda Hombre:** `>= 60%` (tope de precio S/ 250)
-- **Zapatillas Hombre:** `>= 60%` (tope de precio S/ 250)
-- **Smartphones:** `>= 40%`
-- **Línea Blanca:** `>= 40%`
-- **TV / Televisores:** `>= 40%`
-- **FLASH:** `>= 70%`
+| Categoría | Tiendas | Descuento mín. | Webhook opcional |
+|---|---|---|---|
+| **Moda Hombre** (≤ S/ 250) | Falabella | `>= 60%` | `DISCORD_WEBHOOK_MODA_HOMBRE` |
+| **Zapatillas Hombre** (≤ S/ 250) | Falabella | `>= 60%` | `DISCORD_WEBHOOK_ZAPATILLAS` |
+| **Smartphones** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_SMARTPHONES` |
+| **Línea Blanca** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_LINEA_BLANCA` |
+| **TV / Televisores** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_TV` |
+| **Laptops / Cómputo** | Falabella, Sodimac, Tottus | `>= 40%` | `DISCORD_WEBHOOK_LAPTOPS` |
+| **Hogar / Muebles / Sillas** | Falabella, Sodimac, Tottus | `>= 50%` | `DISCORD_WEBHOOK_HOGAR` |
+| **FLASH (cualquier categoría)** | Todas | `>= 70%` | `DISCORD_WEBHOOK_FLASH` (`@here`) |
+
+*(Cualquier webhook opcional no configurado usa automáticamente `DISCORD_WEBHOOK_URL`).*
 
 ---
 
-## Webhooks por canal en Discord (opcional)
+## 1. Crear los canales de Discord para Laptops y Hogar
 
-- **Opción A (único canal):** configura solo `DISCORD_WEBHOOK_URL`.
-- **Opción B (por categoría):** configura `DISCORD_WEBHOOK_MODA_HOMBRE`, `DISCORD_WEBHOOK_ZAPATILLAS`, `DISCORD_WEBHOOK_SMARTPHONES`, `DISCORD_WEBHOOK_LINEA_BLANCA`, `DISCORD_WEBHOOK_TV` (las que no estén definidas usan `DISCORD_WEBHOOK_URL`).
-- **Canal Flash:** `DISCORD_WEBHOOK_FLASH` y `FLASH_MENTION` (`@here` por defecto; déjalo vacío si no quieres mención).
+1. En tu servidor de Discord, crea los canales `#laptops` y `#hogar-muebles`.
+2. En cada canal: **Editar canal (⚙️) → Integraciones → Webhooks → Nuevo Webhook → Copiar URL del webhook**.
+3. En GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
+   - `DISCORD_WEBHOOK_LAPTOPS` → URL de `#laptops`
+   - `DISCORD_WEBHOOK_HOGAR` → URL de `#hogar-muebles`
 
 ---
 
-## 1. Probar localmente
+## 2. Pasar el repo a público (minutos ilimitados en GitHub Actions)
+
+El historial de Git no contiene `.env`, webhooks reales ni tokens. Todos los webhooks están seguros en GitHub Secrets.
+
+1. En GitHub (`juanmiguelalva/offers-monitor`), ve a **Settings**.
+2. Baja hasta **Danger Zone → Change repository visibility**.
+3. Selecciona **Change visibility → Change to public** y confirma.
+4. No necesitas reconfigurar Secrets ni `cron-job.org`.
+
+---
+
+## 3. Probar localmente
 
 ```bash
 pip install -r requirements.txt
@@ -41,61 +71,19 @@ python monitor.py --dry-run
 # Ejecutar una vez enviando a Discord (lee .env automáticamente)
 python monitor.py
 
-# Ejecutar en bucle continuo (ej. cada 5 minutos en tu PC o VPS)
+# Ejecutar en bucle continuo (ej. cada 5 minutos)
 python monitor.py --loop --interval 300
 ```
 
 ---
 
-## 2. Configurar en GitHub Actions + cron-job.org (recomendado)
+## 4. Configuración en GitHub Actions + cron-job.org
 
-El `schedule` nativo de GitHub Actions suele retrasarse o saltarse corridas en horas pico. Para ejecuciones puntuales (especialmente en madrugada) y cuidar el límite de 2,000 min/mes de un repo privado, el workflow usa únicamente `workflow_dispatch`, disparado por `cron-job.org`.
+El workflow usa únicamente `workflow_dispatch`, disparado puntualmente por `cron-job.org`:
 
-### Paso A: Crear un Fine-Grained PAT en GitHub
-
-1. Ve a **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. **Repository access:** elige **Only select repositories** → `offers-monitor`.
-3. **Permissions → Repository permissions → Actions:** `Read and write`.
-4. Genera el token y cópialo.
-
-> **¿No quieres renovarlo manualmente?** Los tokens *fine-grained* expiran como máximo en 1 año. Si prefieres no renovarlo nunca, puedes usar un **Personal access token (classic)** con **Expiration: No expiration** y los scopes `repo` y `workflow` (es más amplio en permisos, así que úsalo solo si aceptas ese compromiso).
-
-### Paso B: Crear 2 jobs en [cron-job.org](https://cron-job.org) (gratis)
-
-Para ambos jobs usa:
 - **URL:** `https://api.github.com/repos/juanmiguelalva/offers-monitor/actions/workflows/monitor.yml/dispatches`
-- **Request method:** `POST`
-- **Timezone:** `America/Lima` (GMT-5)
-- **Headers:**
-  - `Authorization`: `Bearer <TU_FINE_GRAINED_PAT>`
-  - `Accept`: `application/vnd.github+json`
-  - `Content-Type`: `application/json`
-- **Request body:**
-  ```json
-  {"ref":"main"}
-  ```
-
-Configura los horarios así:
-1. **Job 1 — Madrugada (cada 30 min de 23:30 a 07:00 PE):**
-   - Selecciona en *Custom schedule*:
-     - **Minutos:** `0` y `30`
-     - **Horas:** `0, 1, 2, 3, 4, 5, 6, 7, 23`
-   - *(Si quieres excluir las 07:30 y 23:00 exactas, puedes usar dos jobs: uno de horas `0–6` con minutos `0,30`, y otro con `7:00` y `23:30`).*
-2. **Job 2 — Día (cada 1 hora de 08:00 a 22:00 PE):**
-   - **Minutos:** `0`
-   - **Horas:** `8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22`
-
-> **Consumo estimado:** 33 ejecuciones/día (~1 min facturado c/u en Actions) ≈ **990 min/mes**, muy por debajo del límite gratuito de 2,000 min/mes para repositorios privados.
-
----
-
-## Personalización de umbrales y menciones
-
-Puedes ajustar las variables en el workflow o en tu `.env`:
-- `MIN_DISCOUNT_MODA` (defecto `60`)
-- `MIN_DISCOUNT_ZAPATILLAS` (defecto `60`)
-- `MIN_DISCOUNT_SMARTPHONES` (defecto `40`)
-- `MIN_DISCOUNT_LINEA_BLANCA` (defecto `40`)
-- `MIN_DISCOUNT_TV` (defecto `40`)
-- `MIN_DISCOUNT_FLASH` (defecto `70`)
-- `FLASH_MENTION` (defecto `@here`)
+- **Method:** `POST` · **Timezone:** `America/Lima`
+- **Headers:** `Authorization: Bearer <TOKEN>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
+- **Body:** `{"ref":"main"}`
+- **Job 1 (`Falabella Madrugada`):** `0,30 0-7,23 * * *` (cada 30 min)
+- **Job 2 (`Falabella Dia`):** `0 8-22 * * *` (cada 1 hora)

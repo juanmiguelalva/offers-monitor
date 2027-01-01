@@ -1,34 +1,49 @@
 """
-Monitor de descuentos Falabella Perú
---------------------------------------
-Escanea un conjunto de categorías de falabella.com.pe, filtradas por
-"Vendido por Falabella" (facet f.derived.variant.sellerId=FALABELLA),
-extrae los productos según el porcentaje de descuento mínimo de cada categoría,
-y notifica a Discord en streaming (apenas termina cada categoría).
+Monitor de descuentos multitienda (Perú)
+----------------------------------------
+Orquesta el escaneo de ofertas en el ecosistema Falabella (Falabella, Sodimac,
+Tottus), aplica filtro inteligente de tallas en stock y notifica en streaming
+a Discord.
 
 Características:
-  1. Escaneo concurrente con requests.Session por hilo y reintentos con backoff.
-  2. Detección de precio CMR vs. Internet y cálculo real de descuento.
-  3. Verificación concurrente de stock en PDP en 3 estados (in_stock / out_of_stock / unconfirmed)
-     con caché de productos sin stock por 2 horas.
-  4. Estado persistente en seen.json con TTL de 7 días y re-notificación si baja >= 5%.
-  5. Canal dedicado FLASH (>= 70% descuento) con mención configurable (por defecto @here).
-  6. Modos --dry-run (sin enviar a Discord ni guardar seen.json) y --loop (ejecución continua).
+  1. Arquitectura modular (config.py, sizes.py, stores/falabella.py).
+  2. Filtro inteligente de tallas (S–M ropa superior, 30–32 incl. 40/30/30 y
+     42/32/32 en pantalones, EU 40–41.5 / US 7.5–8.5 en zapatillas) mostrando
+     las tallas en stock dentro de cada alerta.
+  3. IDs prefijados por tienda en seen.json (con migración automática) y
+     caché de productos sin stock por 2h en .cache/oos_cache.json.
+  4. Canal dedicado FLASH (>= 70% descuento) con mención configurable (@here).
+  5. Modos --dry-run y --loop.
 """
 
 import argparse
 import json
-import os
-import random
-import re
 import sys
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 
 import requests
-from requests.adapters import HTTPAdapter
+
+from config import (
+    CACHE_DIR,
+    FLASH_MENTION,
+    FLASH_MIN_DISCOUNT,
+    GLOBAL_DISCORD_WEBHOOK_FLASH,
+    MAX_WORKERS,
+    OOS_CACHE_FILE,
+    OOS_CACHE_TTL_SECONDS,
+    PRICE_DROP_RATIO,
+    SEEN_FILE,
+    SEEN_TTL_SECONDS,
+    SOURCES,
+    STORE_COLORS,
+    get_webhook_for_source,
+)
+from stores.falabella import (
+    check_pdp_stock_and_sizes,
+    clean_price_float,
+    scan_source as scan_falabella_source,
+)
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -37,354 +52,21 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
-# ---------------------------------------------------------------------------
-# CONFIGURACIÓN
-# ---------------------------------------------------------------------------
-
-ENV_FILE = Path(__file__).parent / ".env"
-if ENV_FILE.exists():
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            key, val = line.split("=", 1)
-            os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
-
-DEFAULT_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT", "60"))
-GLOBAL_DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-
-# Webhook, porcentaje y mención para súper ofertas flash
-FLASH_MIN_DISCOUNT = int(os.environ.get("MIN_DISCOUNT_FLASH", "70"))
-GLOBAL_DISCORD_WEBHOOK_FLASH = os.environ.get("DISCORD_WEBHOOK_FLASH", "").strip()
-FLASH_MENTION = os.environ.get("FLASH_MENTION", "@here").strip()
-
-PRICE_UNDER_250 = "f.range.derived.price.search=HASTA+S%2F+50%3A%3AS%2F+100+-+S%2F+250%3A%3AS%2F+50+-+S%2F+100"
-
-SOURCES = [
-    {
-        "name": "Moda Hombre",
-        "url": "https://www.falabella.com.pe/falabella-pe/category/cat4100481/Moda-Hombre",
-        "extra_facet": PRICE_UNDER_250,
-        "min_discount": int(os.environ.get("MIN_DISCOUNT_MODA", "60")),
-        "webhook_env": "DISCORD_WEBHOOK_MODA_HOMBRE",
-    },
-    {
-        "name": "Zapatillas Hombre",
-        "url": "https://www.falabella.com.pe/falabella-pe/category/cat6630531/Zapatillas-Hombre",
-        "extra_facet": PRICE_UNDER_250,
-        "min_discount": int(os.environ.get("MIN_DISCOUNT_ZAPATILLAS", "60")),
-        "webhook_env": "DISCORD_WEBHOOK_ZAPATILLAS",
-    },
-    {
-        "name": "Smartphones",
-        "url": "https://www.falabella.com.pe/falabella-pe/category/CATG15605/Smartphones",
-        "min_discount": int(os.environ.get("MIN_DISCOUNT_SMARTPHONES", "40")),
-        "webhook_env": "DISCORD_WEBHOOK_SMARTPHONES",
-    },
-    {
-        "name": "Línea Blanca",
-        "url": "https://www.falabella.com.pe/falabella-pe/category/cat6370521/Linea-blanca",
-        "min_discount": int(os.environ.get("MIN_DISCOUNT_LINEA_BLANCA", "40")),
-        "webhook_env": "DISCORD_WEBHOOK_LINEA_BLANCA",
-    },
-    {
-        "name": "TV / Televisores",
-        "url": "https://www.falabella.com.pe/falabella-pe/category/cat210477/TV-Televisores",
-        "min_discount": int(os.environ.get("MIN_DISCOUNT_TV", "40")),
-        "webhook_env": "DISCORD_WEBHOOK_TV",
-    },
-]
-
-# Ubicación por UBIGEO (ej. 150801 para Huacho, 150101 para Lima)
-POLITICAL_ID = os.environ.get("POLITICAL_ID", "").strip()
-ONLY_AVAILABLE_LOCAL = os.environ.get("ONLY_AVAILABLE_LOCAL", "false").lower() in ("true", "1", "yes")
-
-SELLER_FACET = "f.derived.variant.sellerId=FALABELLA&facetSelected=true"
-if ONLY_AVAILABLE_LOCAL:
-    SELLER_FACET += "&f.shipping.hd_next_day_politicalId=yes"
-    if POLITICAL_ID:
-        SELLER_FACET += f"&politicalId={POLITICAL_ID}"
-
-MAX_PAGES_PER_SOURCE = 60
-MAX_WORKERS = 4
-SEEN_TTL_SECONDS = 7 * 86400       # 7 días sin aparecer -> expira
-OOS_CACHE_TTL_SECONDS = 2 * 3600   # 2 horas en caché sin stock
-PRICE_DROP_RATIO = 0.95            # Re-notificar si baja >= 5%
-
-SEEN_FILE = Path(__file__).parent / "seen.json"
-CACHE_DIR = Path(__file__).parent / ".cache"
-OOS_CACHE_FILE = CACHE_DIR / "oos_cache.json"
-BASE_URL = "https://www.falabella.com.pe"
-
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-    ),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-    "Accept-Language": "es-ES,es;q=0.9,en-US;q=0.8,en;q=0.7",
-    "Sec-Ch-Ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
-    "Sec-Ch-Ua-Mobile": "?0",
-    "Sec-Ch-Ua-Platform": '"Windows"',
-    "Sec-Fetch-Dest": "document",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-Site": "none",
-    "Sec-Fetch-User": "?1",
-    "Upgrade-Insecure-Requests": "1",
-}
-
-NEXT_DATA_RE = re.compile(
-    r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
-    re.DOTALL,
-)
-PRICE_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
-
-_thread_local = threading.local()
-
-
-def get_session() -> requests.Session:
-    session = getattr(_thread_local, "session", None)
-    if session is None:
-        session = requests.Session()
-        adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
-        session.mount("https://", adapter)
-        session.mount("http://", adapter)
-        session.headers.update(HEADERS)
-        _thread_local.session = session
-    return session
-
-
-def get_webhook_for_source(source: dict) -> str:
-    env_name = source.get("webhook_env", "")
-    specific_webhook = os.environ.get(env_name, "").strip() if env_name else ""
-    return specific_webhook if specific_webhook else GLOBAL_DISCORD_WEBHOOK_URL.strip()
-
-
-def clean_price_float(val: str | float | int | None) -> float:
-    """Extrae el primer precio numérico válido (soporta rangos como 'S/ 99.90 - S/ 129.90')."""
-    if val is None:
-        return 0.0
-    if isinstance(val, (int, float)):
-        return float(val) if val > 0 else 0.0
-    match = PRICE_RE.search(str(val))
-    if not match:
-        return 0.0
-    try:
-        return float(match.group(0).replace(",", ""))
-    except ValueError:
-        return 0.0
-
-
-def normalize_url(url: str | None) -> str:
-    if not url:
-        return ""
-    if url.startswith("/"):
-        return f"{BASE_URL}{url}"
-    return url
-
-
-# ---------------------------------------------------------------------------
-# SCRAPING
-# ---------------------------------------------------------------------------
-
-def fetch_page(url: str, page: int, extra_facet: str | None = None, retries: int = 2) -> dict | None:
-    facets = SELLER_FACET
-    if extra_facet:
-        facets += f"&{extra_facet}"
-
-    sep = "&" if "?" in url else "?"
-    full_url = f"{url}{sep}{facets}"
-    if page > 1:
-        full_url += f"&page={page}"
-
-    session = get_session()
-    for attempt in range(retries + 1):
-        try:
-            resp = session.get(full_url, timeout=20)
-        except requests.RequestException as e:
-            if attempt < retries:
-                time.sleep(2 ** attempt)
-                continue
-            print(f"  [!] Error de red en {full_url}: {e}")
-            return None
-
-        if resp.status_code == 403:
-            print(f"  [!] 403 Forbidden en {full_url} — posible bloqueo anti-bot (Cloudflare).")
-            return None
-
-        if resp.status_code == 429 or resp.status_code >= 500:
-            if attempt < retries:
-                time.sleep(2 ** attempt)
-                continue
-            print(f"  [!] HTTP {resp.status_code} en {full_url} (tras {retries + 1} intentos)")
-            return None
-
-        if resp.status_code != 200:
-            print(f"  [!] HTTP {resp.status_code} en {full_url}")
-            return None
-
-        match = NEXT_DATA_RE.search(resp.text)
-        if not match:
-            print(f"  [!] No se encontró __NEXT_DATA__ en {full_url}")
-            return None
-
-        try:
-            data = json.loads(match.group(1))
-        except json.JSONDecodeError as e:
-            print(f"  [!] JSON inválido en {full_url}: {e}")
-            return None
-
-        return data.get("props", {}).get("pageProps", {})
-
-    return None
-
-
-def _fetch_page_with_jitter(url: str, page: int, extra_facet: str | None = None) -> tuple[int, dict | None]:
-    time.sleep(random.uniform(0.25, 0.5))
-    return page, fetch_page(url, page, extra_facet)
-
-
-def parse_discount(label: str) -> int:
-    digits = re.sub(r"[^\d]", "", label or "")
-    return int(digits) if digits else 0
-
-
-def extract_products(page_props: dict, min_discount: int, category_name: str, webhook_url: str) -> list[dict]:
-    products = []
-    for item in page_props.get("results", []):
-        badge = item.get("discountBadge") or {}
-        badge_discount = parse_discount(badge.get("label", ""))
-
-        prices = item.get("prices", []) or []
-        cmr_price = None
-        internet_price = None
-        original_price = None
-
-        for p in prices:
-            price_list = p.get("price") or []
-            if not price_list:
-                continue
-            val = price_list[0]
-            if p.get("crossed") is True:
-                if original_price is None:
-                    original_price = val
-            elif p.get("type") == "cmrPrice":
-                if cmr_price is None:
-                    cmr_price = val
-            else:
-                if internet_price is None:
-                    internet_price = val
-
-        cmr_num = clean_price_float(cmr_price)
-        internet_num = clean_price_float(internet_price)
-        original_num = clean_price_float(original_price)
-
-        if cmr_num > 0 and internet_num > 0:
-            if cmr_num < internet_num:
-                current_price = cmr_price
-                best_price_num = cmr_num
-                is_cmr_only = True
-            else:
-                current_price = internet_price
-                best_price_num = internet_num
-                is_cmr_only = False
-        elif cmr_num > 0:
-            current_price = cmr_price
-            best_price_num = cmr_num
-            is_cmr_only = True
-        elif internet_num > 0:
-            current_price = internet_price
-            best_price_num = internet_num
-            is_cmr_only = False
-        else:
-            current_price = None
-            best_price_num = 0.0
-            is_cmr_only = False
-
-        calc_discount = 0
-        if original_num > best_price_num > 0:
-            calc_discount = round((1 - best_price_num / original_num) * 100)
-
-        discount = max(badge_discount, calc_discount)
-        if discount < min_discount:
-            continue
-
-        prod_id = item.get("productId") or item.get("skuId")
-        if not prod_id:
-            continue
-
-        products.append({
-            "id": str(prod_id),
-            "name": item.get("displayName", "(sin nombre)"),
-            "brand": item.get("brand", ""),
-            "discount": discount,
-            "current_price": current_price,
-            "current_price_num": best_price_num,
-            "cmr_price": cmr_price,
-            "internet_price": internet_price,
-            "original_price": original_price,
-            "is_cmr_only": is_cmr_only,
-            "url": normalize_url(item.get("url", "")),
-            "image": (item.get("mediaUrls") or [None])[0],
-            "category": category_name,
-            "webhook_url": webhook_url,
-            "stock_unconfirmed": False,
-        })
-    return products
-
-
-def scan_source(source: dict) -> list[dict]:
-    base_url = source["url"]
-    extra_facet = source.get("extra_facet")
-    category_name = source["name"]
-    min_discount = source["min_discount"]
-    webhook_url = get_webhook_for_source(source)
-
-    t0 = time.monotonic()
-    print(f"[*] Escaneando: {category_name} (mínimo {min_discount}% desc.)")
-    first_page = fetch_page(base_url, 1, extra_facet)
-    if first_page is None:
-        print(f"    [!] No se pudo obtener la página 1 de {category_name}")
-        return []
-
-    pagination = first_page.get("pagination", {})
-    count = pagination.get("count", 0)
-    per_page = pagination.get("perPage", 48) or 48
-    total_pages = min(MAX_PAGES_PER_SOURCE, max(1, -(-count // per_page)))
-    print(f"    -> {count} productos totales, {total_pages} páginas")
-
-    all_products = extract_products(first_page, min_discount, category_name, webhook_url)
-    failed_pages = 0
-
-    if total_pages > 1:
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            futures = [
-                executor.submit(_fetch_page_with_jitter, base_url, p, extra_facet)
-                for p in range(2, total_pages + 1)
-            ]
-            for fut in as_completed(futures):
-                page_num, page_props = fut.result()
-                if page_props is None:
-                    failed_pages += 1
-                    continue
-                found = extract_products(page_props, min_discount, category_name, webhook_url)
-                all_products.extend(found)
-
-    elapsed = time.monotonic() - t0
-    extra_msg = f", {failed_pages} páginas con error" if failed_pages else ""
-    print(f"    <- {category_name}: {len(all_products)} ofertas >= {min_discount}% en {elapsed:.1f}s{extra_msg}")
-    return all_products
-
 
 # ---------------------------------------------------------------------------
 # ESTADO
 # ---------------------------------------------------------------------------
 
+def _prefix_legacy_id(raw_id: str) -> str:
+    s = str(raw_id)
+    return s if ":" in s else f"falabella:{s}"
+
+
 def load_state(now: int | None = None) -> dict:
     """
     Carga seen.json en el formato:
-      {"products": {id: {"price": float, "last_seen": int, "last_notified": int}}}
-    y carga oos_cache desde .cache/oos_cache.json (manteniendo migración si
-    todavía viene dentro de seen.json o desde formatos legacy).
+      {"products": {"falabella:<id>": {"price": float, "last_seen": int, "last_notified": int}}}
+    y oos_cache desde .cache/oos_cache.json. Migra automáticamente IDs legacy sin prefijo.
     """
     if now is None:
         now = int(time.time())
@@ -400,7 +82,7 @@ def load_state(now: int | None = None) -> dict:
 
         if isinstance(data, list):
             for item_id in data:
-                state["products"][str(item_id)] = {
+                state["products"][_prefix_legacy_id(item_id)] = {
                     "price": 0.0,
                     "last_seen": day_ts,
                     "last_notified": now,
@@ -408,14 +90,15 @@ def load_state(now: int | None = None) -> dict:
         elif isinstance(data, dict):
             if "products" in data and isinstance(data["products"], dict):
                 for k, v in data["products"].items():
+                    pid = _prefix_legacy_id(k)
                     if isinstance(v, dict):
-                        state["products"][str(k)] = {
+                        state["products"][pid] = {
                             "price": clean_price_float(v.get("price")),
                             "last_seen": int(v.get("last_seen", day_ts)),
                             "last_notified": int(v.get("last_notified", now)),
                         }
                     else:
-                        state["products"][str(k)] = {
+                        state["products"][pid] = {
                             "price": clean_price_float(v),
                             "last_seen": day_ts,
                             "last_notified": now,
@@ -424,13 +107,12 @@ def load_state(now: int | None = None) -> dict:
                 if isinstance(oos_raw, dict):
                     for k, ts in oos_raw.items():
                         try:
-                            state["oos_cache"][str(k)] = int(ts)
+                            state["oos_cache"][_prefix_legacy_id(k)] = int(ts)
                         except (ValueError, TypeError):
                             pass
             else:
-                # Formato legacy: {id: price_float}
                 for k, v in data.items():
-                    state["products"][str(k)] = {
+                    state["products"][_prefix_legacy_id(k)] = {
                         "price": clean_price_float(v),
                         "last_seen": day_ts,
                         "last_notified": now,
@@ -442,7 +124,7 @@ def load_state(now: int | None = None) -> dict:
             if isinstance(oos_disk, dict):
                 for k, ts in oos_disk.items():
                     try:
-                        pid = str(k)
+                        pid = _prefix_legacy_id(k)
                         ts_int = int(ts)
                         if ts_int > state["oos_cache"].get(pid, 0):
                             state["oos_cache"][pid] = ts_int
@@ -516,60 +198,11 @@ def should_notify(product: dict, state: dict, now: int) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# STOCK PDP (3 ESTADOS)
-# ---------------------------------------------------------------------------
-
-def check_pdp_stock(url: str) -> str:
-    """
-    Verifica stock en la PDP.
-    Retorna:
-      - "in_stock": confirmado con stock
-      - "out_of_stock": confirmado sin stock
-      - "unconfirmed": error de red, 403/non-200, __NEXT_DATA__ ausente o JSON inválido
-    """
-    if not url:
-        return "unconfirmed"
-    time.sleep(random.uniform(0.25, 0.5))
-    try:
-        resp = get_session().get(url, timeout=12)
-    except requests.RequestException:
-        return "unconfirmed"
-
-    if resp.status_code != 200:
-        return "unconfirmed"
-
-    m = NEXT_DATA_RE.search(resp.text)
-    if not m:
-        return "unconfirmed"
-
-    try:
-        pdp_data = json.loads(m.group(1))
-    except json.JSONDecodeError:
-        return "unconfirmed"
-
-    pd = pdp_data.get("props", {}).get("pageProps", {}).get("productData", {})
-    if not isinstance(pd, dict) or not pd:
-        return "unconfirmed"
-
-    if pd.get("isOutOfStock") is True:
-        return "out_of_stock"
-
-    variants = pd.get("variants", [])
-    if not variants:
-        return "in_stock"
-
-    active_vars = [
-        v for v in variants
-        if v.get("isOnlineSellableVisible") or v.get("isHDVisible") or v.get("isCCVisible")
-    ]
-    return "in_stock" if active_vars else "out_of_stock"
-
-
-# ---------------------------------------------------------------------------
 # DISCORD
 # ---------------------------------------------------------------------------
 
 def _build_embed(p: dict, is_flash: bool = False) -> dict:
+    store = p.get("store", "Falabella")
     curr_str = p.get("current_price") or f"{p.get('current_price_num', 0):.2f}"
     if p.get("is_cmr_only"):
         price_line = f"💳 **Precio CMR: S/ {curr_str}**"
@@ -586,15 +219,24 @@ def _build_embed(p: dict, is_flash: bool = False) -> dict:
         price_line += f"  *(📉 Bajó de S/ {p['old_price']})*"
 
     if is_flash:
-        title_prefix = "⚡ [FLASH] "
+        title_prefix = f"⚡ [FLASH] [{store}] "
         embed_color = 0xFFD700
-        footer_text = f"{p['category']} · Oferta Flash >= {FLASH_MIN_DISCOUNT}%"
+        footer_text = f"{store} · {p['category']} · Oferta Flash >= {FLASH_MIN_DISCOUNT}%"
     else:
-        title_prefix = ""
-        embed_color = 0xEB0029
-        footer_text = p["category"]
+        title_prefix = f"[{store}] "
+        embed_color = STORE_COLORS.get(store, 0xEB0029)
+        footer_text = f"{store} · {p['category']}"
 
     description = f"**-{p['discount']}%**  ·  {price_line}\n{p['brand']}  ·  *{footer_text}*"
+
+    matched_sizes = p.get("matched_sizes") or []
+    if matched_sizes:
+        sizes_text = ", ".join(matched_sizes)
+        if p.get("size_fallback"):
+            description += f"\n📏 *Tallas: {sizes_text}*"
+        else:
+            description += f"\n📏 **Tallas en stock:** {sizes_text}"
+
     if p.get("stock_unconfirmed"):
         description += "\n⚠️ *Stock sin confirmar*"
 
@@ -661,19 +303,22 @@ def send_to_discord(
         label = "FLASH" if is_flash else products[0]["category"]
         print(f"    [DRY-RUN] Se enviarían {len(products)} alertas a {label}:")
         for p in products:
+            store_tag = f"[{p.get('store', 'Falabella')}]"
             cmr_tag = " [CMR]" if p.get("is_cmr_only") else ""
             stock_tag = " [Stock sin confirmar]" if p.get("stock_unconfirmed") else ""
             drop_tag = f" [Bajó de S/ {p['old_price']}]" if p.get("is_price_drop") else ""
+            sizes = p.get("matched_sizes") or []
+            sizes_tag = f" [Tallas: {', '.join(sizes)}]" if sizes else ""
             print(
-                f"      - -{p['discount']}% S/ {p['current_price']}{cmr_tag}{drop_tag}{stock_tag} "
-                f"| {p['name']} | {p['url']}"
+                f"      - {store_tag} -{p['discount']}% S/ {p['current_price']}"
+                f"{cmr_tag}{drop_tag}{sizes_tag}{stock_tag} | {p['name']} | {p['url']}"
             )
         return list(products)
 
     if not webhook_url:
         print(f"[!] Webhook no configurado para {products[0]['category']} — mostrando en consola:")
         for p in products:
-            print(f"    - [{p['category']}] {p['name']} (-{p['discount']}%) {p['url']}")
+            print(f"    - [{p.get('store', 'Falabella')}] [{p['category']}] {p['name']} (-{p['discount']}%) {p['url']}")
         return list(products)
 
     delivered = []
@@ -692,19 +337,29 @@ def send_to_discord(
 # RUNNER
 # ---------------------------------------------------------------------------
 
+def _scan_dispatch(source: dict) -> list[dict]:
+    engine = source.get("store_engine", "falabella")
+    if engine == "falabella":
+        return scan_falabella_source(source)
+    print(f"[!] Motor desconocido '{engine}' para {source.get('name')}")
+    return []
+
+
 def run_once(dry_run: bool = False) -> None:
     run_start = time.monotonic()
     now = int(time.time())
+    day_ts = (now // 86400) * 86400
     state = load_state(now)
     seen_this_run: set[str] = set()
 
     total_found = 0
     total_notified = 0
     total_oos = 0
+    total_no_size = 0
 
     try:
         for source in SOURCES:
-            found = scan_source(source)
+            found = _scan_dispatch(source)
             unique_cat = []
             for p in found:
                 pid = str(p["id"])
@@ -733,12 +388,21 @@ def run_once(dry_run: bool = False) -> None:
 
             notify_products = []
             if to_check:
-                print(f"    [*] Verificando stock PDP para {len(to_check)} candidatos de {source['name']}...")
+                print(f"    [*] Verificando stock/tallas PDP para {len(to_check)} candidatos de {source['name']}...")
                 with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-                    future_map = {executor.submit(check_pdp_stock, p["url"]): p for p in to_check}
+                    future_map = {
+                        executor.submit(
+                            check_pdp_stock_and_sizes,
+                            p["url"],
+                            p.get("size_category"),
+                            p.get("name", ""),
+                        ): p
+                        for p in to_check
+                    }
                     for fut in as_completed(future_map):
                         p = future_map[fut]
-                        status = fut.result()
+                        res = fut.result()
+                        status = res["status"]
                         if status == "out_of_stock":
                             state["oos_cache"][str(p["id"])] = now
                             total_oos += 1
@@ -746,7 +410,12 @@ def run_once(dry_run: bool = False) -> None:
                         elif status == "unconfirmed":
                             p["stock_unconfirmed"] = True
                             notify_products.append(p)
+                        elif not res["size_match"]:
+                            total_no_size += 1
+                            print(f"      [X] Sin tu talla en stock: {p['name']} (S/ {p['current_price']})")
                         else:
+                            p["matched_sizes"] = res.get("matched_sizes", [])
+                            p["size_fallback"] = res.get("size_fallback", False)
                             notify_products.append(p)
 
             if notify_products:
@@ -779,7 +448,7 @@ def run_once(dry_run: bool = False) -> None:
                         if not dry_run:
                             state["products"][pid] = {
                                 "price": p.get("current_price_num") or clean_price_float(p.get("current_price")),
-                                "last_seen": (now // 86400) * 86400,
+                                "last_seen": day_ts,
                                 "last_notified": now,
                             }
 
@@ -793,16 +462,16 @@ def run_once(dry_run: bool = False) -> None:
     mode_tag = " [DRY-RUN]" if dry_run else ""
     print(
         f"\n[*] Corrida finalizada en {elapsed:.1f}s{mode_tag} | "
-        f"Únicos: {total_found} | Omitidos sin stock: {total_oos} | Notificados: {total_notified}"
+        f"Únicos: {total_found} | Sin stock: {total_oos} | Sin tu talla: {total_no_size} | Notificados: {total_notified}"
     )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Monitor de descuentos Falabella Perú")
+    parser = argparse.ArgumentParser(description="Monitor de descuentos multitienda (Perú)")
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Escanea y verifica stock sin enviar a Discord ni modificar seen.json",
+        help="Escanea y verifica stock/tallas sin enviar a Discord ni modificar seen.json",
     )
     parser.add_argument(
         "--loop",
