@@ -5,16 +5,16 @@ Escanea ofertas de tiendas oficiales del ecosistema Falabella (**Falabella, Sodi
 ## Estructura modular
 
 - `config.py` — categorías, umbrales, colores por tienda y variables de entorno.
-- `sizes.py` — normalizador y filtro inteligente de tallas (`S/M`, `30–32`, `40/30/30`, zapatillas `EU 40–41.5` / `US 7.5–8.5`).
+- `sizes.py` — normalizador y filtro inteligente de tallas (`S/M/L`, `30–34`, `40/30/30`, `44/34/34`, zapatillas `EU 40–42.5` / `US 7.5–9`).
 - `stores/falabella.py` — motor de scraping concurrente para Falabella, Sodimac y Tottus.
 - `monitor.py` — orquestador, estado `seen.json` prefijado por tienda, caché de agotados y envío a Discord.
 
 ## Características
 
 - **Filtro inteligente de tallas (sin requests extra):**
-  - **Ropa superior:** `S`, `M` (`Small`, `Medium`, `S/M`, `CH`, `MED`).
-  - **Pantalones / jeans / joggers:** `30`, `32` (reconoce `40/30/30`, `42/32/32`, `30x32`, `W30`, `W32`, escala EU `40`/`42`).
-  - **Zapatillas:** EU `40–41.5` / US `7.5–8.5` / `25.5–26.5 cm`.
+  - **Ropa superior:** `S`, `M`, `L` (`Small`, `Medium`, `Large`, `S/M`, `M/L`, `CH`, `MED`, `GDE`).
+  - **Pantalones / jeans / joggers:** `30–34` (reconoce `40/30/30`, `42/32/32`, `44/34/34`, `30x32`, `W30`, `W32`, `W34`, escala EU `40`/`42`/`44`).
+  - **Zapatillas:** EU `40–42.5` / US `7.5–9` / `25.5–27 cm`.
   - Si un producto es `Talla Única` o no trae tallas legibles, igual se envía avisando.
   - Cada alerta de ropa o calzado muestra **`📏 Tallas en stock: ...`**.
 - **Multitienda oficial:** etiqueta cada alerta con `[Falabella]`, `[Sodimac]` o `[Tottus]` y su color propio.

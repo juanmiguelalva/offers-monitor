@@ -2,10 +2,10 @@
 Normalizador y filtro inteligente de tallas para ropa y calzado.
 
 Reglas por defecto:
-  - Ropa superior (polos, camisas, casacas, chompas, poleras): S, M
-  - Pantalones / jeans / joggers / shorts: 30, 32 (incluye 40/30/30, 42/32/32,
-    30x32, W30, W32 y escala EU 40/42), además de S / M para joggers/shorts
-  - Zapatillas: EU 40–41.5 / US 7.5–8.5 / 25.5–26.5 cm
+  - Ropa superior (polos, camisas, casacas, chompas, poleras): S, M, L
+  - Pantalones / jeans / joggers / shorts: 30–34 (incluye 40/30/30, 42/32/32,
+    44/34/34, 30x32, W30, W32, W34 y escala EU 40/42/44), además de S / M / L
+  - Zapatillas: EU 40–42.5 / US 7.5–9 / 25.5–27 cm
   - Fallback seguro: Talla Única o tallas no reconocibles se dejan pasar avisando.
 """
 
@@ -22,7 +22,7 @@ ONE_SIZE_TOKENS = {
     "ONE SIZE",
 }
 
-TOP_TARGET_TOKENS = {"S", "M", "SMALL", "MEDIUM", "S/M", "S-M", "CH", "MED"}
+TOP_TARGET_TOKENS = {"S", "M", "L", "SMALL", "MEDIUM", "LARGE", "S/M", "S-M", "M/L", "M-L", "CH", "MED", "GDE"}
 LETTER_SIZE_RE = re.compile(
     r"^(?:XXS|XS|S|M|L|XL|XXL|XXXL|2XL|3XL|4XL|SMALL|MEDIUM|LARGE|S/M|S-M|M/L|M-L|L/XL|CH|MED|GDE|XG|EG)$"
 )
@@ -39,8 +39,8 @@ PANTS_KEYWORDS = (
     "buzo",
 )
 
-TARGET_WAIST = {30, 31, 32}
-TARGET_WAIST_EU = {40, 42}
+TARGET_WAIST = {30, 31, 32, 33, 34}
+TARGET_WAIST_EU = {40, 42, 44}
 
 # 40/30/30 or 42/32/32 (EU/US/Largo)
 TRIPLE_SLASH_RE = re.compile(r"^(\d{2})\s*/\s*(\d{2})\s*/\s*(\d{2})$")
@@ -194,15 +194,15 @@ def _filter_shoes(clean_sizes: list[str]) -> tuple[bool, list[str], bool]:
 
         if scale in ("CM", "JP"):
             parseable = True
-            if 25.5 <= val <= 26.5:
+            if 25.5 <= val <= 27.0:
                 matched.append(s)
         elif scale == "US":
             parseable = True
-            if 7.5 <= val <= 8.5:
+            if 7.5 <= val <= 9.0:
                 matched.append(s)
         elif scale == "EU":
             parseable = True
-            if 40.0 <= val <= 41.5:
+            if 40.0 <= val <= 42.5:
                 matched.append(s)
         elif scale == "UK":
             # No filtramos UK de forma ambigua
@@ -211,15 +211,15 @@ def _filter_shoes(clean_sizes: list[str]) -> tuple[bool, list[str], bool]:
             # Sin prefijo: inferir por rango numérico
             if 22.0 <= val <= 32.0:
                 parseable = True
-                if 25.5 <= val <= 26.5:
+                if 25.5 <= val <= 27.0:
                     matched.append(s)
             elif 5.0 <= val <= 15.0:
                 parseable = True
-                if 7.5 <= val <= 8.5:
+                if 7.5 <= val <= 9.0:
                     matched.append(s)
             elif 34.0 <= val <= 48.0:
                 parseable = True
-                if 40.0 <= val <= 41.5:
+                if 40.0 <= val <= 42.5:
                     matched.append(s)
 
     if matched:
