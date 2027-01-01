@@ -1,9 +1,13 @@
 name: Falabella Discount Monitor
 
 on:
+  workflow_dispatch: {}     # disparador principal (usado por cron-job.org)
   schedule:
-    - cron: "0 * * * *"   # cada hora, en punto (UTC)
-  workflow_dispatch: {}     # permite correrlo manualmente desde la pestaña Actions
+    - cron: "17 5,11,17,23 * * *"   # respaldo cada 6h en minuto impar (UTC)
+
+concurrency:
+  group: falabella-monitor
+  cancel-in-progress: false
 
 permissions:
   contents: write   # necesario para poder commitear seen.json de vuelta al repo
@@ -36,6 +40,7 @@ jobs:
           MIN_DISCOUNT_LINEA_BLANCA: "40"
           MIN_DISCOUNT_TV: "40"
           MIN_DISCOUNT_FLASH: "70"
+          FLASH_MENTION: "@here"
           ONLY_AVAILABLE_LOCAL: "false"
         run: python monitor.py
 
@@ -44,5 +49,8 @@ jobs:
           git config user.name "falabella-monitor-bot"
           git config user.email "actions@github.com"
           git add seen.json
-          git diff --cached --quiet || git commit -m "Actualiza productos ya notificados"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Actualiza productos ya notificados"
+            git pull --rebase -X ours origin main
+            git push
+          fi
