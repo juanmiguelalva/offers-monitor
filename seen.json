@@ -4235,6 +4235,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798830022
     },
+    "falabella:113090086": {
+      "price": 249.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
+    },
     "falabella:113305082": {
       "price": 294.9,
       "last_seen": 1798761600,
@@ -4297,7 +4302,7 @@
     },
     "falabella:113778993": {
       "price": 54.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798837244
     },
     "falabella:114010423": {
@@ -4417,7 +4422,7 @@
     },
     "falabella:129011954": {
       "price": 239.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:132202719": {
@@ -4492,7 +4497,7 @@
     },
     "falabella:136848527": {
       "price": 109.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:136848533": {
@@ -4517,7 +4522,7 @@
     },
     "falabella:136848568": {
       "price": 139.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:136848653": {
@@ -4532,7 +4537,7 @@
     },
     "falabella:136977767": {
       "price": 409.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:13792544": {
@@ -4542,7 +4547,7 @@
     },
     "falabella:138866533": {
       "price": 999.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:13892156": {
@@ -4582,7 +4587,7 @@
     },
     "falabella:139026690": {
       "price": 880.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:139330778": {
@@ -4612,7 +4617,7 @@
     },
     "falabella:13973889": {
       "price": 229.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:139756975": {
@@ -4662,7 +4667,7 @@
     },
     "falabella:139861404": {
       "price": 999.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:139861414": {
@@ -4797,12 +4802,17 @@
     },
     "falabella:144798284": {
       "price": 109.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
+    },
+    "falabella:144960776": {
+      "price": 289.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
     },
     "falabella:144960854": {
       "price": 189.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:144980260": {
@@ -4912,7 +4922,7 @@
     },
     "falabella:149090817": {
       "price": 989.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:149093430": {
@@ -4932,7 +4942,7 @@
     },
     "falabella:149093810": {
       "price": 929.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:149094404": {
@@ -4947,7 +4957,7 @@
     },
     "falabella:149095304": {
       "price": 869.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:149097773": {
@@ -4972,7 +4982,7 @@
     },
     "falabella:149097927": {
       "price": 3099.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:149098173": {
@@ -4997,7 +5007,7 @@
     },
     "falabella:149098978": {
       "price": 3099.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:149099920": {
@@ -5010,14 +5020,19 @@
       "last_seen": 1798761600,
       "last_notified": 1798826425
     },
+    "falabella:149099996": {
+      "price": 1969.0,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
+    },
     "falabella:149100254": {
       "price": 1249.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:149110724": {
       "price": 2399.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:149114779": {
@@ -5077,12 +5092,12 @@
     },
     "falabella:151014635": {
       "price": 409.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:151014656": {
       "price": 434.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:151453498": {
@@ -5102,7 +5117,7 @@
     },
     "falabella:152530321": {
       "price": 199.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:152636942": {
@@ -5112,7 +5127,7 @@
     },
     "falabella:152636948": {
       "price": 799.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:152636952": {
@@ -5127,7 +5142,7 @@
     },
     "falabella:152636956": {
       "price": 649.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:152636984": {
@@ -5242,7 +5257,7 @@
     },
     "falabella:156260561": {
       "price": 1349.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798826425
     },
     "falabella:156680135": {
@@ -5282,7 +5297,7 @@
     },
     "falabella:159287037": {
       "price": 2599.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:15932733": {
@@ -5327,7 +5342,7 @@
     },
     "falabella:16256124": {
       "price": 149.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:16409452": {
@@ -6185,6 +6200,11 @@
       "last_seen": 1798848000,
       "last_notified": 1798830022
     },
+    "falabella:20190322": {
+      "price": 109.0,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
+    },
     "falabella:20196754": {
       "price": 23.9,
       "last_seen": 1798765796,
@@ -6745,6 +6765,11 @@
       "last_seen": 1798761600,
       "last_notified": 1798837244
     },
+    "falabella:20921504": {
+      "price": 158.95,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
+    },
     "falabella:20931167": {
       "price": 999.0,
       "last_seen": 1798848000,
@@ -7072,12 +7097,12 @@
     },
     "falabella:21070441": {
       "price": 179.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:21070443": {
       "price": 179.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:21077495": {
@@ -7842,12 +7867,12 @@
     },
     "falabella:21382782": {
       "price": 67.6,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798765796
     },
     "falabella:21383682": {
       "price": 119.6,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798765796
     },
     "falabella:21383718": {
@@ -7912,7 +7937,7 @@
     },
     "falabella:21395102": {
       "price": 147.95,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:21395103": {
@@ -8325,6 +8350,11 @@
       "last_seen": 1798848000,
       "last_notified": 1798826425
     },
+    "falabella:770463317": {
+      "price": 249.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
+    },
     "falabella:80000573": {
       "price": 129.0,
       "last_seen": 1798848000,
@@ -8672,7 +8702,7 @@
     },
     "falabella:80068170": {
       "price": 199.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:80068684": {
@@ -8752,7 +8782,7 @@
     },
     "falabella:80092025": {
       "price": 269.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:80095631": {
@@ -8857,7 +8887,7 @@
     },
     "falabella:80115228": {
       "price": 99.6,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798765796
     },
     "falabella:80115285": {
@@ -8912,7 +8942,7 @@
     },
     "falabella:80132098": {
       "price": 149.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:80132104": {
@@ -8984,6 +9014,11 @@
       "price": 139.0,
       "last_seen": 1798848000,
       "last_notified": 1798830022
+    },
+    "falabella:80183102": {
+      "price": 399.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
     },
     "falabella:80187975": {
       "price": 59.0,
@@ -9197,7 +9232,7 @@
     },
     "falabella:882525657": {
       "price": 99.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798833624
     },
     "falabella:882678471": {
@@ -9244,6 +9279,11 @@
       "price": 77.94,
       "last_seen": 1798765796,
       "last_notified": 1798765796
+    },
+    "falabella:883023022": {
+      "price": 47.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798851625
     },
     "falabella:883096964": {
       "price": 25.0,
@@ -10382,7 +10422,7 @@
     },
     "falabella:883735656": {
       "price": 39.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798765796
     },
     "falabella:883736277": {
@@ -10837,7 +10877,7 @@
     },
     "falabella:883777261": {
       "price": 79.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798803021
     },
     "falabella:883777293": {
@@ -11277,7 +11317,7 @@
     },
     "falabella:883810110": {
       "price": 43.96,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798790422
     },
     "falabella:883810118": {
@@ -11587,7 +11627,7 @@
     },
     "falabella:883920538": {
       "price": 599.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:883921406": {
@@ -11902,7 +11942,7 @@
     },
     "falabella:prod17350143": {
       "price": 2199.0,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "falabella:prod17350146": {
@@ -16097,7 +16137,7 @@
     },
     "wong:1100756": {
       "price": 91.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798830022
     },
     "wong:1100759": {
