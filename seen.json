@@ -4282,7 +4282,7 @@
     },
     "falabella:113314512": {
       "price": 949.9,
-      "last_seen": 1798761600,
+      "last_seen": 1798848000,
       "last_notified": 1798844425
     },
     "falabella:113315134": {
@@ -12729,6 +12729,11 @@
       "price": 499.9,
       "last_seen": 1798848000,
       "last_notified": 1798826425
+    },
+    "falabella:prod18450046": {
+      "price": 499.9,
+      "last_seen": 1798848000,
+      "last_notified": 1798887642
     },
     "falabella:prod18450053": {
       "price": 699.0,
