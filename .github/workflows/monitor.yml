@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
 
       - uses: actions/setup-python@v5
         with:
@@ -83,21 +85,23 @@ jobs:
           path: .cache
           key: monitor-state-${{ github.run_id }}
 
-      - name: Guardar seen.json actualizado (máx. 4-8 commits/día)
+      - name: Guardar seen.json actualizado (4-8 commits/día con tu usuario, resto como bot)
         run: |
-          git config user.name "Miguel Alva"
-          git config user.email "94233721+juanmiguelalva@users.noreply.github.com"
           git add seen.json
           if ! git diff --cached --quiet; then
             TODAY_PE=$(TZ="America/Lima" date +%Y-%m-%d)
             DAILY_CAP=$(python -c "import hashlib; print(4 + int(hashlib.sha256('${TODAY_PE}-falabella'.encode()).hexdigest(), 16) % 5)")
-            TODAY_COMMITS=$(git log --since="${TODAY_PE} 00:00:00 -0500" --grep="Actualiza productos ya notificados" --oneline | wc -l)
-            echo "Commits automáticos hoy (${TODAY_PE} PE): ${TODAY_COMMITS}/${DAILY_CAP}"
+            TODAY_COMMITS=$(git log --since="${TODAY_PE} 00:00:00 -0500" --author="94233721+juanmiguelalva@users.noreply.github.com" --oneline | wc -l)
+            echo "Commits de tu usuario hoy (${TODAY_PE} PE): ${TODAY_COMMITS}/${DAILY_CAP}"
             if [ "${TODAY_COMMITS}" -lt "${DAILY_CAP}" ]; then
-              git commit -m "Actualiza productos ya notificados"
-              git pull --rebase -X ours origin main
-              git push
+              git config user.name "Miguel Alva"
+              git config user.email "94233721+juanmiguelalva@users.noreply.github.com"
             else
-              echo "Límite diario de ${DAILY_CAP} commits alcanzado; estado preservado en caché de Actions."
+              echo "Tope diario (${DAILY_CAP}) alcanzado; commiteando como falabella-monitor-bot."
+              git config user.name "falabella-monitor-bot"
+              git config user.email "actions@github.com"
             fi
+            git commit -m "Actualiza productos ya notificados"
+            git pull --rebase -X ours origin main
+            git push
           fi
